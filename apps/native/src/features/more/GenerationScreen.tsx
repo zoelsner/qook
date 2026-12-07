@@ -29,7 +29,7 @@ export function GenerationScreen() {
     : 'Ask every time';
 
   return (
-    <ScreenShell horizontalPadding={24}>
+    <ScreenShell horizontalPadding={24} maxWidth="prose">
       <SettingsHeader
         kicker="when"
         title="Generation"
@@ -60,7 +60,6 @@ export function GenerationScreen() {
         </PillGroup>
       </SettingsGroup>
 
-      <View style={{ height: 120 }} />
     </ScreenShell>
   );
 }

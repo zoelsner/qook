@@ -62,7 +62,7 @@ export function PreferencesScreen() {
       : `${proteins.length} protein${proteins.length === 1 ? '' : 's'} selected`;
 
   return (
-    <ScreenShell horizontalPadding={24}>
+    <ScreenShell horizontalPadding={24} maxWidth="prose">
       <SettingsHeader
         kicker="taste"
         title="Preferences"
@@ -165,7 +165,6 @@ export function PreferencesScreen() {
         ) : null}
       </SettingsGroup>
 
-      <View style={{ height: 120 }} />
     </ScreenShell>
   );
 }

@@ -26,6 +26,8 @@ import {
   type ShopItem,
 } from './aggregateIngredients';
 import { MealFilterPills } from './MealFilterPills';
+import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
+import { centeredGutter } from '../../design/screenLayouts';
 
 const CATEGORY_ORDER: GroceryCategory[] = [
   'Produce',
@@ -60,6 +62,7 @@ function toGroceryItem(item: ShopItem): GroceryItem {
 
 export function ShopScreen() {
   const router = useRouter();
+  const metrics = useLayoutMetrics();
   const { press, select } = useHaptics();
   const plan = useWeekPlan((s) => s.plan);
   const shopStaging = useWeekPlan((s) => s.shopStaging);
@@ -184,8 +187,12 @@ export function ShopScreen() {
     await shareList(uncheckedGrocery);
   };
 
+  // Pills scroll out to the safe edge, past the centered prose column on
+  // wide surfaces — never into a Duo rail.
+  const pillBleed = centeredGutter(metrics, 'prose');
+
   return (
-    <ScreenShell horizontalPadding={24}>
+    <ScreenShell tabScreen horizontalPadding={24} maxWidth="prose">
       <View style={styles.masthead}>
         <DisplayText size={20} color={palette.ink}>qook</DisplayText>
         <Mono size={10} color={palette.textSecondary}>
@@ -236,7 +243,7 @@ export function ShopScreen() {
             meals={meals}
             excluded={excludeIds}
             onToggle={handleTogglePill}
-            edgeBleed={24}
+            edgeBleed={pillBleed}
           />
           <View style={{ height: spacing.sm + 2 }} />
         </>

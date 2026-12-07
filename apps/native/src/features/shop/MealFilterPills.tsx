@@ -23,7 +23,8 @@ export function MealFilterPills({
   meals: Recipe[];
   excluded: ReadonlySet<string>;
   onToggle: (id: string) => void;
-  // ScreenShell's horizontal padding, so pills can scroll off the screen edge.
+  // Distance from the content column to the safe edge (ScreenShell gutter,
+  // plus centering slack when capped) so pills scroll to the safe edge.
   edgeBleed: number;
 }) {
   return (

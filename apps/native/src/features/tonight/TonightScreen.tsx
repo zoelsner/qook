@@ -1,4 +1,6 @@
 import { useToday } from '../../hooks/useToday';
+import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
+import { tonightLayout, type TonightLayout } from '../../design/screenLayouts';
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -46,6 +48,7 @@ export function TonightScreen() {
   const defaultTier = usePrefs((s) => s.defaultTier);
 
   const today = useToday();
+  const layout = tonightLayout(useLayoutMetrics());
   const todayPlan = plan[today];
   const todayPick = activePickFor(todayPlan);
   const upcoming = upcomingDays(4, today).slice(1); // next 3 days after today
@@ -79,7 +82,7 @@ export function TonightScreen() {
   // Don't render anything state-dependent until AsyncStorage hydration completes
   // to avoid an empty-state flash on cold launch when a pick already exists.
   if (!hasHydrated) {
-    return <ScreenShell horizontalPadding={24} />;
+    return <ScreenShell tabScreen horizontalPadding={24} />;
   }
 
   const pickIndex = todayPlan?.pickIndex ?? 0;
@@ -88,29 +91,38 @@ export function TonightScreen() {
     .map((r, i) => ({ recipe: r, idx: i }))
     .filter(({ idx }) => idx !== pickIndex);
 
-  return (
-    <ScreenShell horizontalPadding={24}>
+  const hero = (
+    <>
       <TonightHeader
         today={today}
         hasPick={Boolean(todayPick)}
         pickIndex={pickIndex}
         totalPicks={recipes.length}
+        layout={layout}
       />
 
       {todayPick ? (
         <HeroPopulated
           pick={todayPick}
           onOpen={() => onOpenRecipe(todayPick.id)}
+          layout={layout}
         />
       ) : (
         <HeroEmpty onFind={onFindDinner} />
       )}
+    </>
+  );
 
+  const secondary = (
+    <>
       {morePicks.length > 0 ? (
         <MorePicks
           picks={morePicks}
           onSpotlight={onSpotlight}
           onOpenRecipe={onOpenRecipe}
+          columns={layout.morePicksColumns}
+          // The right pane starts at the top of the spread — no lead-in gap.
+          flush={layout.split}
         />
       ) : null}
 
@@ -119,9 +131,32 @@ export function TonightScreen() {
         plan={plan}
         onOpenRecipe={onOpenRecipe}
         onOpenWeek={onOpenWeek}
+        columns={layout.upcomingColumns}
+        flush={layout.split && morePicks.length === 0}
       />
 
       <RecentCooks days={recent} plan={plan} onOpenRecipe={onOpenRecipe} />
+    </>
+  );
+
+  return (
+    <ScreenShell tabScreen horizontalPadding={24}>
+      {layout.split ? (
+        // Duo open landscape: a two-page spread around the physical fold —
+        // tonight's dish on the left page, swaps/upcoming/history on the right.
+        <View style={styles.spread}>
+          <View style={{ width: layout.heroColumnWidth }}>{hero}</View>
+          <View style={styles.spine}>
+            <View style={styles.spineRule} />
+          </View>
+          <View style={{ width: layout.sideColumnWidth }}>{secondary}</View>
+        </View>
+      ) : (
+        <>
+          {hero}
+          {secondary}
+        </>
+      )}
     </ScreenShell>
   );
 }
@@ -131,11 +166,13 @@ function TonightHeader({
   hasPick,
   pickIndex,
   totalPicks,
+  layout,
 }: {
   today: ISODate;
   hasPick: boolean;
   pickIndex: number;
   totalPicks: number;
+  layout: TonightLayout;
 }) {
   const subtitle =
     totalPicks > 1
@@ -174,7 +211,7 @@ function TonightHeader({
               Tonight
             </DisplayText>
             <BrushstrokeUnderline
-              width={180}
+              width={layout.brandUnderline}
               color={palette.accent}
               strokeWidth={2.6}
               style={styles.brandUnderline}
@@ -211,9 +248,11 @@ function HeroEmpty({ onFind }: { onFind: () => void }) {
 function HeroPopulated({
   pick,
   onOpen,
+  layout,
 }: {
   pick: Recipe;
   onOpen: () => void;
+  layout: TonightLayout;
 }) {
   const art = useRecipeArt(pick);
   const completion = useSyncExternalStore(
@@ -295,7 +334,7 @@ function HeroPopulated({
               {lastWord}
             </DisplayText>
             <BrushstrokeUnderline
-              width={200}
+              width={layout.heroUnderline}
               color={palette.accent}
               strokeWidth={3.4}
               style={styles.heroUnderline}
@@ -307,10 +346,10 @@ function HeroPopulated({
         <Animated.View
           key={pick.id}
           entering={FadeIn.duration(250)}
-          style={styles.heroArtWrap}
+          style={{ marginRight: -layout.heroBleed }}
         >
           <Vignette
-            size={190}
+            size={layout.heroPlate}
             localKey={art?.localImageKey as SeedMealKey | undefined}
             remoteUrl={art?.heroImageUrl}
             blurhash={art?.blurhash}
@@ -352,14 +391,18 @@ function MorePicks({
   picks,
   onSpotlight,
   onOpenRecipe,
+  columns,
+  flush,
 }: {
   picks: { recipe: Recipe; idx: number }[];
   onSpotlight: (idx: number) => void;
   onOpenRecipe: (id: string) => void;
+  columns: 1 | 2;
+  flush: boolean;
 }) {
   return (
     <View>
-      <View style={{ height: spacing.xl }} />
+      {flush ? null : <View style={{ height: spacing.xl }} />}
       <View style={styles.sectionDivider}>
         <View style={styles.sectionRule} />
         <Mono size={10} bold color={palette.accentDeep}>
@@ -372,14 +415,17 @@ function MorePicks({
         Not feeling it? Tap a dish to trade.
       </ItalicText>
       <View style={{ height: spacing.sm }} />
-      {picks.map(({ recipe, idx }) => (
-        <MorePickRow
-          key={recipe.id}
-          recipe={recipe}
-          onSpotlight={() => onSpotlight(idx)}
-          onPeek={() => onOpenRecipe(recipe.id)}
-        />
-      ))}
+      <View style={columns === 2 ? styles.pickGrid : null}>
+        {picks.map(({ recipe, idx }) => (
+          <View key={recipe.id} style={columns === 2 ? styles.pickGridCell : null}>
+            <MorePickRow
+              recipe={recipe}
+              onSpotlight={() => onSpotlight(idx)}
+              onPeek={() => onOpenRecipe(recipe.id)}
+            />
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -440,39 +486,51 @@ function UpcomingStrip({
   plan,
   onOpenRecipe,
   onOpenWeek,
+  columns,
+  flush,
 }: {
   days: ISODate[];
   plan: Record<ISODate, DayPlan>;
   onOpenRecipe: (id: string) => void;
   onOpenWeek: () => void;
+  columns: 0 | 3;
+  flush: boolean;
 }) {
   const anyPlanned = days.some(
     (d) => plan[d]?.energy || (plan[d]?.recipes?.length ?? 0) > 0,
   );
   if (!anyPlanned) return null;
 
+  const cards = days.map((date) => (
+    <UpcomingCard
+      key={date}
+      date={date}
+      day={plan[date]}
+      onOpenRecipe={onOpenRecipe}
+      onOpenWeek={onOpenWeek}
+      fill={columns > 0}
+    />
+  ));
+
   return (
     <View>
-      <View style={{ height: spacing.xl }} />
+      {flush ? null : <View style={{ height: spacing.xl }} />}
       <Mono size={10} bold color={palette.accentDeep}>
         UPCOMING
       </Mono>
       <View style={{ height: spacing.sm }} />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 10 }}
-      >
-        {days.map((date) => (
-          <UpcomingCard
-            key={date}
-            date={date}
-            day={plan[date]}
-            onOpenRecipe={onOpenRecipe}
-            onOpenWeek={onOpenWeek}
-          />
-        ))}
-      </ScrollView>
+      {columns > 0 ? (
+        // Wide single column (Duo open portrait): three equal cards, no scroller.
+        <View style={styles.upcomingGrid}>{cards}</View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 10 }}
+        >
+          {cards}
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -482,11 +540,13 @@ function UpcomingCard({
   day,
   onOpenRecipe,
   onOpenWeek,
+  fill,
 }: {
   date: ISODate;
   day: DayPlan | undefined;
   onOpenRecipe: (id: string) => void;
   onOpenWeek: () => void;
+  fill: boolean;
 }) {
   const pick = activePickFor(day);
   const art = useRecipeArt(pick ?? undefined);
@@ -508,7 +568,7 @@ function UpcomingCard({
   return (
     <Pressable
       onPress={() => (pick ? onOpenRecipe(pick.id) : onOpenWeek())}
-      style={styles.upcomingCard}
+      style={[styles.upcomingCard, fill ? styles.upcomingCardFill : null]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
     >
@@ -709,11 +769,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     alignItems: 'center',
   },
-  // The big hero vignette bleeds into the right screen gutter so the title
-  // column keeps enough width for whole words at display size.
-  heroArtWrap: {
-    marginRight: -20,
-  },
   heroProtein: {
     position: 'absolute',
     left: -6,
@@ -753,6 +808,37 @@ const styles = StyleSheet.create({
     backgroundColor: palette.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: palette.glassBorder,
+  },
+  upcomingCardFill: {
+    width: undefined,
+    flex: 1,
+  },
+  upcomingGrid: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  pickGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  pickGridCell: {
+    width: '48%',
+  },
+  spread: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  // The fold band: a hairline centered in the gap between the two pages.
+  spine: {
+    flex: 1,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+  },
+  spineRule: {
+    width: StyleSheet.hairlineWidth,
+    flex: 1,
+    backgroundColor: palette.statRuleColor,
   },
   upcomingVignette: {
     alignSelf: 'center',

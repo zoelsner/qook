@@ -24,10 +24,17 @@ export function DayRow({
   date,
   onOpenRecipe,
   onOpenDay,
+  stacked = false,
 }: {
   date: ISODate;
   onOpenRecipe: (recipeId: string) => void;
   onOpenDay?: (date: ISODate, tier: EnergyTier) => void;
+  /**
+   * Narrow column (Duo closed 334 pt, Split View 337 pt, SE): the day label
+   * and actions share a top line so the dish title gets the full row instead
+   * of the ~52 pt left between label, art, swap and chevron.
+   */
+  stacked?: boolean;
 }) {
   const { tap, select } = useHaptics();
   const setEnergy = useWeekPlan((state) => state.setEnergy);
@@ -69,54 +76,60 @@ export function DayRow({
   };
 
   if (pick) {
-    return (
-      <Pressable
-        onPress={() => onOpenRecipe(pick.id)}
-        onLongPress={onClearDay}
-        delayLongPress={400}
-        style={[styles.row, today ? styles.todayRow : null]}
-        accessibilityRole="button"
-        accessibilityLabel={`${weekday}: ${pick.title}. Long-press to clear.`}
-      >
-        {today ? null : (
-          <View style={styles.dayLabel}>
-            <View style={styles.todayDotSpacer} />
-            <Mono size={12} bold color={palette.ink}>{weekday}</Mono>
-          </View>
-        )}
-        {today ? (
-          <View>
-            <Vignette
-              size={70}
-              localKey={art?.localImageKey as SeedMealKey | undefined}
-              remoteUrl={art?.heroImageUrl}
-              blurhash={art?.blurhash}
-              imageStatus={art?.imageStatus}
-              title={pick.title}
-            />
-            {pick.nutritionalEstimate?.proteinG != null ? (
-              <ProteinChip
-                proteinG={pick.nutritionalEstimate.proteinG}
-                size="mini"
-                style={styles.todayProtein}
-              />
-            ) : null}
-          </View>
+    // PR #19: the today row drops the left day label and carries "TONIGHT"
+    // above a 2-line title. Stacked (narrow) rows put it on the top line
+    // beside the actions instead.
+    const tonightLabel = (
+      <View style={styles.tonightLabel}>
+        <View style={styles.todayDot} />
+        <Mono size={10} bold color={palette.ink}>TONIGHT</Mono>
+      </View>
+    );
+    const label = today ? (
+      stacked ? tonightLabel : null
+    ) : (
+      <View style={styles.dayLabel}>
+        <View style={styles.todayDotSpacer} />
+        <Mono size={12} bold color={palette.ink}>{weekday}</Mono>
+      </View>
+    );
+    const vignette = today ? (
+      <View>
+        <Vignette
+          size={stacked ? 56 : 70}
+          localKey={art?.localImageKey as SeedMealKey | undefined}
+          remoteUrl={art?.heroImageUrl}
+          blurhash={art?.blurhash}
+          imageStatus={art?.imageStatus}
+          title={pick.title}
+        />
+        {pick.nutritionalEstimate?.proteinG != null ? (
+          <ProteinChip
+            proteinG={pick.nutritionalEstimate.proteinG}
+            size="mini"
+            style={styles.todayProtein}
+          />
         ) : null}
-        <View style={styles.pickArea}>
-          {today ? (
-            <View style={styles.tonightLabel}>
-              <View style={styles.todayDot} />
-              <Mono size={10} bold color={palette.ink}>TONIGHT</Mono>
-            </View>
-          ) : null}
-          <BodyText size={14} weight="semi" color={palette.ink} numberOfLines={today ? 2 : 1}>
-            {pick.title}
-          </BodyText>
-          <Mono size={10} color={palette.textSecondary} numberOfLines={1}>
-            {pick.cuisine} · {pick.timeMinutes} min
-          </Mono>
-        </View>
+      </View>
+    ) : null;
+    const pickArea = (
+      <View style={styles.pickArea}>
+        {today && !stacked ? tonightLabel : null}
+        <BodyText
+          size={14}
+          weight="semi"
+          color={palette.ink}
+          numberOfLines={today || stacked ? 2 : 1}
+        >
+          {pick.title}
+        </BodyText>
+        <Mono size={10} color={palette.textSecondary} numberOfLines={1}>
+          {pick.cuisine} · {pick.timeMinutes} min
+        </Mono>
+      </View>
+    );
+    const actions = (
+      <>
         <Pressable
           onPress={(event) => {
             event.stopPropagation();
@@ -130,6 +143,40 @@ export function DayRow({
           <RefreshCw size={16} color={palette.accentDeep} strokeWidth={2} />
         </Pressable>
         <ChevronRight size={16} color={palette.textTertiary} strokeWidth={2} />
+      </>
+    );
+    return (
+      <Pressable
+        onPress={() => onOpenRecipe(pick.id)}
+        onLongPress={onClearDay}
+        delayLongPress={400}
+        style={[
+          styles.row,
+          stacked ? styles.rowStacked : null,
+          today ? styles.todayRow : null,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={`${weekday}: ${pick.title}. Long-press to clear.`}
+      >
+        {stacked ? (
+          <>
+            <View style={styles.stackedTop}>
+              {label}
+              <View style={styles.stackedActions}>{actions}</View>
+            </View>
+            <View style={styles.stackedBody}>
+              {vignette}
+              {pickArea}
+            </View>
+          </>
+        ) : (
+          <>
+            {label}
+            {vignette}
+            {pickArea}
+            {actions}
+          </>
+        )}
       </Pressable>
     );
   }
@@ -191,6 +238,27 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(42, 58, 38, 0.08)',
+  },
+  rowStacked: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
+    paddingVertical: 14,
+  },
+  stackedTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  stackedActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  stackedBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   todayRow: {
     backgroundColor: palette.well,

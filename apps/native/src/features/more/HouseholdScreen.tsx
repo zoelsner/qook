@@ -17,7 +17,7 @@ export function HouseholdScreen() {
   const setServings = usePrefs((s) => s.setServings);
 
   return (
-    <ScreenShell horizontalPadding={24}>
+    <ScreenShell horizontalPadding={24} maxWidth="prose">
       <SettingsHeader
         kicker="who"
         title="Household"
@@ -45,7 +45,6 @@ export function HouseholdScreen() {
         />
       </SettingsGroup>
 
-      <View style={{ height: 120 }} />
     </ScreenShell>
   );
 }

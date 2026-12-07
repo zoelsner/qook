@@ -1,0 +1,122 @@
+import { describe, expect, test } from 'bun:test';
+import { computeLayoutMetrics, type EdgeInsets } from './layoutMetrics';
+import { centeredGutter, tonightLayout, weekLayout } from './screenLayouts';
+
+const ins = (top: number, bottom: number, left: number, right: number): EdgeInsets => ({
+  top,
+  bottom,
+  left,
+  right,
+});
+
+const iphone16Pro = computeLayoutMetrics({ width: 393, height: 852, insets: ins(59, 34, 0, 0) });
+const iphoneSE = computeLayoutMetrics({ width: 375, height: 667, insets: ins(20, 0, 0, 0) });
+const phoneLandscape = computeLayoutMetrics({
+  width: 852,
+  height: 393,
+  insets: ins(0, 21, 59, 59),
+});
+const duoClosed = computeLayoutMetrics({ width: 466, height: 678, insets: ins(0, 34, 0, 84) });
+const duoSplitLeft = computeLayoutMetrics({ width: 469, height: 669, insets: ins(0, 34, 84, 0) });
+const duoOpenPortrait = computeLayoutMetrics({
+  width: 669,
+  height: 951,
+  insets: ins(82, 34, 0, 0),
+});
+const duoOpenLandscape = computeLayoutMetrics({
+  width: 951,
+  height: 669,
+  insets: ins(0, 34, 0, 84),
+});
+
+describe('tonightLayout', () => {
+  test('standard iPhones keep the 190 plate with its gutter bleed', () => {
+    for (const m of [iphone16Pro, iphoneSE]) {
+      const t = tonightLayout(m);
+      expect(t.split).toBe(false);
+      expect(t.heroPlate).toBe(190);
+      expect(t.heroBleed).toBe(20);
+      expect(t.morePicksColumns).toBe(1);
+      expect(t.upcomingColumns).toBe(0);
+    }
+    // 345 + 20 − 190 − 8
+    expect(tonightLayout(iphone16Pro).heroUnderline).toBe(167);
+  });
+
+  test('Duo closed / Split View: no bleed toward the rail, 136 plate', () => {
+    for (const m of [duoClosed, duoSplitLeft]) {
+      const t = tonightLayout(m);
+      expect(t.heroBleed).toBe(0);
+      expect(t.heroPlate).toBe(136);
+      expect(t.heroUnderline <= m.innerWidth - 136).toBe(true);
+    }
+    expect(tonightLayout(duoClosed).heroUnderline).toBe(190);
+  });
+
+  test('Duo open portrait: 208 plate, 2-up swaps, 3-up upcoming', () => {
+    const t = tonightLayout(duoOpenPortrait);
+    expect(t.heroPlate).toBe(208);
+    expect(t.morePicksColumns).toBe(2);
+    expect(t.upcomingColumns).toBe(3);
+    expect(t.split).toBe(false);
+  });
+
+  test('Duo open landscape: two panes, horizontal upcoming in the ~348 pt right pane', () => {
+    const t = tonightLayout(duoOpenLandscape);
+    expect(t.split).toBe(true);
+    expect(t.heroColumnWidth).toBe(431.5);
+    expect(t.sideColumnWidth).toBe(347.5);
+    expect(t.heroBleed).toBe(0);
+    expect(t.upcomingColumns).toBe(0);
+    expect(t.morePicksColumns).toBe(1);
+  });
+
+  test('phone landscape stays single-column compact', () => {
+    const t = tonightLayout(phoneLandscape);
+    expect(t.split).toBe(false);
+    expect(t.heroPlate).toBe(190);
+  });
+
+  test('stale zero width never yields negative sizes', () => {
+    const t = tonightLayout(computeLayoutMetrics({ width: 0, height: 0, insets: ins(0, 0, 0, 0) }));
+    expect(t.heroUnderline).toBe(0);
+    expect(t.brandUnderline).toBe(0);
+  });
+});
+
+describe('weekLayout', () => {
+  test('narrow columns stack populated rows; 16 Pro does not', () => {
+    expect(weekLayout(duoClosed).stackedRows).toBe(true);
+    expect(weekLayout(duoSplitLeft).stackedRows).toBe(true);
+    expect(weekLayout(iphone16Pro).stackedRows).toBe(false);
+  });
+
+  test('very short surfaces scroll the whole screen', () => {
+    expect(weekLayout(phoneLandscape).scrollWholeScreen).toBe(true);
+    expect(
+      weekLayout(computeLayoutMetrics({ width: 678, height: 466, insets: ins(0, 34, 84, 0) }))
+        .scrollWholeScreen,
+    ).toBe(true);
+    expect(weekLayout(duoClosed).scrollWholeScreen).toBe(false);
+  });
+
+  test('only open landscape splits', () => {
+    expect(weekLayout(duoOpenLandscape).split).toBe(true);
+    expect(weekLayout(duoOpenPortrait).split).toBe(false);
+  });
+});
+
+describe('centeredGutter', () => {
+  test('equals the shell gutter when content is not capped', () => {
+    expect(centeredGutter(iphone16Pro, 'prose')).toBe(24);
+    expect(centeredGutter(duoClosed, 'prose')).toBe(24);
+  });
+
+  test('grows by half the centering slack on wide surfaces', () => {
+    // innerWidth 819 capped to 620 → (819 − 620) / 2 + 24
+    expect(centeredGutter(duoOpenLandscape, 'prose')).toBe(123.5);
+    // innerWidth 621 capped to 620
+    expect(centeredGutter(duoOpenPortrait, 'prose')).toBe(24.5);
+    expect(centeredGutter(duoOpenLandscape, 'none')).toBe(24);
+  });
+});
