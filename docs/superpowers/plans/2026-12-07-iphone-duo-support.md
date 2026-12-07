@@ -3,7 +3,7 @@
 **Created:** 2026-12-07  
 **Revised:** 2026-12-07 (incorporating all Critical/High/Medium findings from GPT-6.2 Astra `max` review)  
 **Branch:** `feat/iphone-duo` (clean checkout branched off refreshed `origin/main` — never mixed into `feat/siwa-token-revocation`, never auto-merged to `main`)  
-**Status:** In progress — Claude Opus 5.5 implementing on `feat/iphone-duo`
+**Status:** P0–P4 implemented on `feat/iphone-duo` (not pushed, not merged). Automated gates green; Device Hub visual QA pending the iOS 27 simulator runtime.
 
 ---
 
@@ -37,8 +37,8 @@ Make Qook look and feel genuinely native on **iPhone Duo** across all real iOS 2
 | **P0** | Clean `feat/iphone-duo` branch off `main` + SDK 54 baseline capture + Expo SDK 58 migration + remove `withQuotedRNBundlePhase.js` & unused Skia + fix RN 0.88 / `FloatingTabBar` / `expo-splash-screen` breaks | `package.json`, `bun.lock`, `apps/native/package.json`, `apps/native/app.json`, `apps/native/eslint.config.js`, `apps/native/app/(tabs)/_layout.tsx`, `apps/native/src/components/FloatingTabBar.tsx`, `StyleSheet.absoluteFill` sites | `bun install --frozen-lockfile`, `bunx expo install --check`, `bun run typecheck`, `bun run lint -- --max-warnings 0`, `bun run test`, `expo prebuild --platform ios --clean` (verify bundle phase quotes cleanly — no `""$(...)""`!) | `[x]` | `9a992b5` |
 | **P1** | Exhaustive Duo layout metrics (`safeWidth` / `innerWidth` / `safeHeight`) + `useLayoutMetrics` + single-owner `ScreenShell` inset contract + compact-height fallback | `apps/native/src/design/layoutMetrics.ts`, `layoutMetrics.test.ts`, `src/hooks/useLayoutMetrics.ts`, `src/components/ScreenShell.tsx`, `src/design/spacing.ts` | Unit tests covering all 9 viewport/inset matrices + boundary cases (`539/540`, `699/700`, `499/500`, `0`/stale width, narrow sheet in wide window) + `typecheck` + `lint --max-warnings 0` + `test` | `[x]` | `1a4817d` |
 | **P2** | Tab & settings screens (`Tonight`, `Week` + `DayRow` + `DaySheet`, `Shop` + `MealFilterPills`, `More`, `Saved`, settings sub-screens) | `TonightScreen.tsx`, `WeekScreen.tsx`, `DayRow.tsx`, `DaySheet.tsx`, `ShopScreen.tsx`, `MealFilterPills.tsx`, `MoreScreen.tsx`, `SavedScreen.tsx`, `GenerationScreen.tsx`, `HouseholdScreen.tsx`, `PreferencesScreen.tsx` | Pure pane-width & row sizing tests + `typecheck` + `lint --max-warnings 0` + `test` | `[x]` | `8de03e8` |
-| **P3** | Modal, deck & auth flows (`RecipeDetailModal` single-scroll cookbook spread + unfinished states, `DeckScreen` + `CardArt` + `useSwipeGesture` + `SampleHandScreen`, `AllocationScreen`, `ContextStep`, `DealingHandLoader`, `EnergyPickerScreen`, `SignInScreen`, `EmailAuthScreen`, `OnboardingScreen`, `app/index.tsx`) | `RecipeDetailModal.tsx`, `DeckScreen.tsx`, `CardArt.tsx`, `useSwipeGesture.ts`, `useSwipeGesture.test.ts`, `SampleHandScreen.tsx`, `AllocationScreen.tsx`, `ContextStep.tsx`, `DealingHandLoader.tsx`, `EnergyPickerScreen.tsx`, `SignInScreen.tsx`, `EmailAuthScreen.tsx`, `OnboardingScreen.tsx`, `app/index.tsx` | Gesture threshold/resize tests + `typecheck` + `lint --max-warnings 0` + `test` | `[x]` | — *(see P4 commit)* |
-| **P4** | Enable `"orientation": "default"` in `app.json` + final prebuild/Release-quoting verification + full QA pass/fail log & tracking commit | `apps/native/app.json`, `docs/superpowers/plans/2026-12-07-iphone-duo-support.md` | All automated checks green (`typecheck`, `lint --max-warnings 0`, `test`), clean `git status`, prebuild Info.plist verified, QA results logged below | `[ ]` | — |
+| **P3** | Modal, deck & auth flows (`RecipeDetailModal` single-scroll cookbook spread + unfinished states, `DeckScreen` + `CardArt` + `useSwipeGesture` + `SampleHandScreen`, `AllocationScreen`, `ContextStep`, `DealingHandLoader`, `EnergyPickerScreen`, `SignInScreen`, `EmailAuthScreen`, `OnboardingScreen`, `app/index.tsx`) | `RecipeDetailModal.tsx`, `DeckScreen.tsx`, `CardArt.tsx`, `useSwipeGesture.ts`, `useSwipeGesture.test.ts`, `SampleHandScreen.tsx`, `AllocationScreen.tsx`, `ContextStep.tsx`, `DealingHandLoader.tsx`, `EnergyPickerScreen.tsx`, `SignInScreen.tsx`, `EmailAuthScreen.tsx`, `OnboardingScreen.tsx`, `app/index.tsx` | Gesture threshold/resize tests + `typecheck` + `lint --max-warnings 0` + `test` | `[x]` | `73f608c` |
+| **P4** | Enable `"orientation": "default"` in `app.json` + final prebuild/Release-quoting verification + full QA pass/fail log & tracking commit | `apps/native/app.json`, `docs/superpowers/plans/2026-12-07-iphone-duo-support.md` | All automated checks green (`typecheck`, `lint --max-warnings 0`, `test`), clean `git status`, prebuild Info.plist verified, QA results logged below | `[x]` | this commit (parent `73f608c`; `git log -1 feat/iphone-duo`) |
 
 ---
 
@@ -141,13 +141,14 @@ Measure **outside** any `maxWidth` cap, separate `safeWidth` from `innerWidth` (
 
 | Check | Status | Notes / Commit |
 | --- | --- | --- |
+| P4 `expo prebuild --platform ios --clean` (with `pod install`) after `orientation: "default"` | `[x]` | `UISupportedInterfaceOrientations` = Portrait, PortraitUpsideDown, LandscapeLeft, LandscapeRight · `UIRequiresFullScreen=false` · bundle phase still single-quoted (0 `""$(` matches) · Pods `EXConstants (58.0.16)` phase = `bash -l -c "\"$PODS_TARGET_SRCROOT/../scripts/get-app-config-ios.sh\""` (quoted upstream) · `ExpoHinge (58.0.2)` autolinked · `SceneDelegate: ExpoAppSceneDelegate`. Prebuild's `package.json` script rewrite reverted. |
 | SDK 54 baseline (`typecheck`, `lint`, `test`) on `origin/main` | `[x]` | `origin/main` @ `83bf21e`, `bun install --frozen-lockfile` clean: `tsc --noEmit` 0 errors · `eslint --max-warnings 0` clean · `bun test` **205 pass / 0 fail** (441 expects, 30 files) |
 | SDK 58 `expo prebuild --platform ios --clean` + verified quoted RN bundle phase & `EXConstants` | `[x]` | P0 (`expo@58.1.1`, RN 0.88.1): bundle phase ends `"`"$NODE_BINARY" --print …react-native-xcode.sh'"`"` (single quote layer, no `""$(...)""`); `UIRequiresFullScreen=false`; `UIApplicationSceneManifest` → `SceneDelegate: ExpoAppSceneDelegate`. Upstream `expo-constants@58.0.16` podspec quotes `get-app-config-ios.sh` and `basename "$PROJECT_DIR"` → root patch retired. |
-| `bun install --frozen-lockfile` + `bun run typecheck` + `bun run lint -- --max-warnings 0` + `bun run test` | `[ ]` | P0 on SDK 58: all green, 205 pass / 0 fail · final run recorded in P4 |
-| Closed Duo (`466×678`, right rail) — Tonight, Week, Shop, Deck, Recipe, Context | `[ ]` | Manual Device Hub check |
-| Open Portrait (`669×951`, bottom capsule) — Tonight, Recipe, Deck, Week | `[ ]` | Manual Device Hub check |
-| Open Landscape (`951×669`, right rail) — Tonight spread, Recipe cookbook spread, Deck split card, flipped card survival | `[ ]` | Manual Device Hub check |
-| Split View (`469×669`, left & right panes) + Standard iPhone landscape (`852×393`) + Dynamic Type / Reduce Motion | `[ ]` | Manual Device Hub check |
+| `bun install --frozen-lockfile` + `bun run typecheck` + `bun run lint -- --max-warnings 0` + `bun run test` | `[x]` | Final run on P4 tree (automated): frozen install → no changes (1054 installs / 840 packages) · `expo install --check` → up to date · `tsc --noEmit` 0 errors · `eslint --max-warnings 0` clean · `bun test` **248 pass / 0 fail** (627 expects, 33 files; +43 tests vs the 205 baseline) · `expo export --platform ios` bundles |
+| Closed Duo (`466×678`, right rail) — Tonight, Week, Shop, Deck, Recipe, Context | `[ ]` | **Pending** — manual Device Hub check; needs the iOS 27 simulator runtime (only iOS 26.5 is installed on this machine). Pose math covered by unit tests only. |
+| Open Portrait (`669×951`, bottom capsule) — Tonight, Recipe, Deck, Week | `[ ]` | **Pending** — manual Device Hub check (iOS 27 runtime). |
+| Open Landscape (`951×669`, right rail) — Tonight spread, Recipe cookbook spread, Deck split card, flipped card survival | `[ ]` | **Pending** — manual Device Hub check (iOS 27 runtime). |
+| Split View (`469×669`, left & right panes) + Standard iPhone landscape (`852×393`) + Dynamic Type / Reduce Motion | `[ ]` | **Pending** — manual check; standard-iPhone landscape can be checked on the installed iOS 26.5 runtime now that `orientation` is `default`. |
 
 ### P0 implementation notes
 - `bunx expo install --fix` aligned: `expo@58.1.1`, `expo-router@58.0.34`, `react@19.3.0`, `react-native@0.88.1`, `react-native-gesture-handler@~3.3.0`, `react-native-reanimated@4.7.1`, `react-native-worklets@0.13.0`, `react-native-screens@~4.30.1`, `react-native-safe-area-context@~5.11.1`, `typescript@~6.0.3`, `eslint-config-expo@~58.0.4`, `@types/react@~19.3.0`. Added `expo-hinge@58.0.2`.
@@ -178,3 +179,28 @@ Measure **outside** any `maxWidth` cap, separate `safeWidth` from `innerWidth` (
 - **Deck:** `deckCardLayout()` — compact art `160 / 205 / 300` (*deviation:* tall phones keep 300, not 285), open portrait centered 460 pt card with 330 art, open landscape 50/50 horizontal card `min(780, innerWidth)` wide, height `clamp(340, safeHeight − 170, 430)`, Toss / Keep / Cook on one row. `DeckScreen` and `SampleHandScreen` render one always-mounted stage `View` whose style changes, so `DeckCard` (and `flipped`) survive rotate/fold. Card back is a bounded `ScrollView`; proposal ingredients/steps get the same 12 / 5 caps (and 40-char step truncation) as full recipes. `CardArt` takes `height` + `corners` (monogram and painting tick follow).
 - **Flows:** `ContextStep` = one `KeyboardAvoidingView` + one `ScrollView` (`flexGrow: 1`, `keyboardShouldPersistTaps="handled"`, `keyboardDismissMode="interactive"`), full-screen `TouchableWithoutFeedback` removed, all four safe edges, 520 pt centered column, shorter spacer when `isShort`. `AllocationScreen` drops its nested `ScrollView` (shell is the only scroller) + `maxWidth="prose"`. `DealingHandLoader` scales the fan by `min(356, innerWidth) / 356`. `SignInScreen` scrolls, centered 520 pt column, left/right safe edges; `EmailAuthScreen` `maxWidth="form"` (new 520 pt preset); `EnergyPickerScreen` `maxWidth="prose"`; `OnboardingScreen` padding `isNarrowColumn ? 20 : 32`, taste grid 4 columns when `innerWidth ≥ 540`; `app/index.tsx` status view gets all four safe edges + centered prose cap.
 - Metro `expo export --platform ios` still bundles (worklet directives compile).
+
+### P4 notes & follow-ups for Device Hub QA
+- `app.json` `orientation: "default"` — the generated plist also allows **PortraitUpsideDown** (Expo's `default`). Pin `ios.infoPlist.UISupportedInterfaceOrientations` if upside-down should be excluded.
+- No Xcode Release build was run. This worktree's path has no spaces, so the `Mobile Documents` quoting case is verified only by reading the pbxproj. Run one Release build from the iCloud checkout before TestFlight.
+- What to check first in Device Hub:
+  - The native tab rail versus `ScreenShell`'s `insets.left/right` padding (closed and open landscape). Is the rail inside the tab's safe-area insets, as §3.2 assumes?
+  - `DaySheet` and the recipe modal over the rail: they use the root provider's insets.
+  - Swipe versus vertical scroll on the deck card back.
+  - `flipped` surviving a fold or unfold mid-flip.
+  - The Week split's left page scrolling on open landscape.
+- **Fixes folded into P4:**
+  - `screenLayouts.ts` / `.test.ts`: the deck's open-landscape split card budgets `DECK_CHROME_HEIGHT = 260`, not 170. That covers the masthead and tray plus the hints and action row. *Deviation:* the action row sits under the card, not in its right half. Card height = `clamp(340, safeHeight − 260, 430)`, so 375 at 951×669 and the deck fits without scrolling.
+  - `useLayoutMetrics.ts`: the hinge is now a status-only `useSyncExternalStore`, so angle ticks don't re-render every consumer.
+  - `CardArt.tsx`: the split-card art rounds only its outer (left) corners.
+- **Deliberate deviations that keep tall standard iPhones as they were:**
+  - Tonight keeps the 190 plate with its −20 bleed (plan: 180).
+  - The recipe hero stays 340 (plan: 320).
+  - Deck art stays 300 (plan: 285).
+- **Plan-directed changes that do show on standard iPhones:**
+  - Underlines are sized to their column, e.g. the iPhone 16 Pro hero underline goes from 200 to 167.
+  - The iPhone SE (`safeHeight 647`) now takes the short-height sizes: recipe hero 220, deck art 205, ContextStep spacer.
+  - Non-tab scrollable screens' bottom padding drops from `112 + inset` to `32 + inset`.
+  - iOS tab screens now scroll under the status bar via automatic content insets (no top `SafeAreaView`).
+- **Top follow-up, checkable today on iOS 26.5:** confirm Week's "Plan my week" clears the native tab bar on a standard iPhone. The 72 pt iOS spacer was removed on the assumption that the per-tab `SafeAreaProvider`'s bottom inset includes the bar. The provider's existence was verified in `expo-router` source; its inset value was not.
+- `CLAUDE.md` / `AGENTS.md`: the stack line now reads SDK 58 / RN 0.88 / TS 6. That edit is outside the plan's file scope.

@@ -100,6 +100,9 @@ export function recipeDetailLayout(m: LayoutMetrics, isProposal: boolean): Recip
   };
 }
 
+/** Vertical chrome around the landscape split card: masthead, tray, hints, action row. */
+export const DECK_CHROME_HEIGHT = 260;
+
 export interface DeckCardLayout {
   orientation: 'vertical' | 'horizontal';
   /** Centered card cap; undefined = full column width. */
@@ -111,7 +114,10 @@ export interface DeckCardLayout {
 
 export function deckCardLayout(m: LayoutMetrics): DeckCardLayout {
   if (m.formFactor === 'expandedLandscape') {
-    const cardHeight = Math.max(340, Math.min(430, m.safeHeight - 170));
+    // 170 pt for masthead + kept tray (plan) + 90 pt for the swipe hints and
+    // the Toss / Keep / Cook row under the card, so the whole deck fits the
+    // safe height without scrolling (Duo open landscape: 635 → 375).
+    const cardHeight = Math.max(340, Math.min(430, m.safeHeight - DECK_CHROME_HEIGHT));
     return {
       orientation: 'horizontal',
       maxWidth: Math.min(780, m.innerWidth),

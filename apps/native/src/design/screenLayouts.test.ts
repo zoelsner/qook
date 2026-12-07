@@ -147,14 +147,19 @@ describe('deckCardLayout', () => {
     const d = deckCardLayout(duoOpenLandscape);
     expect(d.orientation).toBe('horizontal');
     expect(d.maxWidth).toBe(780);
-    // safeHeight 635 − 170 = 465 → clamped to 430
-    expect(d.cardHeight).toBe(430);
-    expect(d.artHeight).toBe(430);
+    // safeHeight 635 − 260 chrome = 375
+    expect(d.cardHeight).toBe(375);
+    expect(d.artHeight).toBe(375);
+    const roomy = deckCardLayout(
+      computeLayoutMetrics({ width: 951, height: 760, insets: ins(0, 34, 0, 84) }),
+    );
+    // 726 − 260 = 466 → capped at 430
+    expect(roomy.cardHeight).toBe(430);
     const squat = deckCardLayout(
       computeLayoutMetrics({ width: 951, height: 560, insets: ins(0, 34, 0, 84) }),
     );
-    // safeHeight 526 − 170 = 356
-    expect(squat.cardHeight).toBe(356);
+    // 526 − 260 = 266 → floored at 340
+    expect(squat.cardHeight).toBe(340);
   });
 });
 

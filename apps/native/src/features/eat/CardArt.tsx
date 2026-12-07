@@ -74,7 +74,9 @@ export function CardArt({
           remoteUrl={remoteUrl}
           blurhash={art?.blurhash}
           height={height}
-          cornerRadius={radius.sheet}
+          // Split card: only the outer (left) corners round — the shape style
+          // carries them; the inner edge meets the details column square.
+          cornerRadius={corners === 'left' ? 0 : radius.sheet}
           style={shape}
           onError={() => setFailedUrl(remoteUrl)}
         />
