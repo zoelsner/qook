@@ -471,8 +471,8 @@ export function DeckCard({
   const [flipped, setFlipped] = useState(false);
   const toggleFlip = useCallback(() => {
     tap();
-    const next = flip.value === 0 ? 1 : 0;
-    flip.value = withTiming(next, { duration: FLIP_DURATION });
+    const next = flip.get() === 0 ? 1 : 0;
+    flip.set(withTiming(next, { duration: FLIP_DURATION }));
     setFlipped(next === 1);
   }, [tap, flip]);
 
@@ -840,7 +840,7 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '8deg' }],
   },
   dragWash: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: radius.sheet,
   },
   hintRow: {

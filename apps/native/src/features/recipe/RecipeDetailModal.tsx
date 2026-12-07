@@ -660,7 +660,7 @@ function HeroPill({
         glassEffectStyle="regular"
         tintColor="rgba(255, 252, 246, 0.16)"
         isInteractive
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
       />
       <Pressable
         onPress={onPress}
@@ -730,7 +730,7 @@ function GlassCookButton({
         glassEffectStyle="regular"
         tintColor={isTodaysPick ? 'rgba(95, 112, 87, 0.55)' : 'rgba(195, 106, 72, 0.85)'}
         isInteractive
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
       />
       <Pressable
         onPress={onCook}

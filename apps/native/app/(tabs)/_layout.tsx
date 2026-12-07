@@ -1,7 +1,7 @@
 import React from 'react';
 import { Platform } from 'react-native';
 import { Tabs } from 'expo-router';
-import { Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { FloatingTabBar } from '../../src/components/FloatingTabBar';
 import { palette } from '../../src/design';
 import { fontFamily } from '../../src/design/typography';
@@ -11,6 +11,9 @@ import { useAccessibilityPreferences } from '../../src/hooks/useAccessibilityPre
 // and minimize-on-scroll come from the system (the Luma/Substack bar).
 // Android keeps the custom glass FloatingTabBar; NativeTabs renders
 // Material tabs there and had icon bugs at SDK 54.
+// `sidebarAdaptable` stays unset on purpose: UIKit then places the tabs on the
+// hardware-edge rail (iPhone Duo closed / open-landscape) and the floating
+// bottom capsule (open-portrait) without any JS layout.
 export default function TabsLayout() {
   const { reduceMotion, reduceTransparency } = useAccessibilityPreferences();
   if (Platform.OS === 'ios') {
@@ -32,23 +35,23 @@ export default function TabsLayout() {
         {/* No .fill on selection — Tonight is the resting tab, so the solid
             moon was the boldest ink on the bar most of the time. */}
         <NativeTabs.Trigger name="tonight">
-          <Icon sf="moon" />
-          <Label>Tonight</Label>
+          <NativeTabs.Trigger.Icon sf="moon" />
+          <NativeTabs.Trigger.Label>Tonight</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
         {/* Quiet-icon pass: calendar/basket were the loudest glyphs on the
             bar (solid block, stroke soup). list.bullet and bag carry the
             same meaning at a fraction of the ink. */}
         <NativeTabs.Trigger name="week">
-          <Icon sf="list.bullet" />
-          <Label>Plan</Label>
+          <NativeTabs.Trigger.Icon sf="list.bullet" />
+          <NativeTabs.Trigger.Label>Plan</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="shop">
-          <Icon sf="bag" />
-          <Label>Shop</Label>
+          <NativeTabs.Trigger.Icon sf="bag" />
+          <NativeTabs.Trigger.Label>Shop</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="more">
-          <Icon sf="ellipsis" />
-          <Label>More</Label>
+          <NativeTabs.Trigger.Icon sf="ellipsis" />
+          <NativeTabs.Trigger.Label>More</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
       </NativeTabs>
     );

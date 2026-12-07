@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-native';
 
 import { DisplayText, Mono } from '../../components/Text';
@@ -22,7 +22,7 @@ const FAN = [
 // re-deals. One unhurried ~7s cycle, looping while phase-1 runs. Copy changes
 // exactly once (driven by the `phase` prop). Reduced-motion → static dealt fan.
 export function DealingHandLoader({ phase }: { phase: 'thinking' | 'coming-up' }) {
-  const progress = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(0));
   const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
@@ -156,13 +156,13 @@ const styles = StyleSheet.create({
     zIndex: 5,
   },
   cardWash: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: radius.card,
   },
   // The center card's "paint" moment — a rust wash strong enough to read
   // as the card coming to life, not just a shadow shift.
   paintWash: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: radius.card,
     backgroundColor: 'rgba(195, 106, 72, 0.30)',
   },
