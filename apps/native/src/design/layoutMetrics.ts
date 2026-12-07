@@ -86,6 +86,8 @@ export const FOLD_HALF_BAND_BENT = 20;
 export const FOLD_HALF_BAND_FLAT = 12;
 
 export const MAX_WIDTH = {
+  /** Auth / short forms. */
+  form: 520,
   prose: 620,
   wide: 960,
 } as const;

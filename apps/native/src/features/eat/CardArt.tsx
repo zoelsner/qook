@@ -17,7 +17,17 @@ export const CARD_ART_MASK: 'circle' | 'square' = 'square';
 const CIRCLE_DIAMETER = 240;
 const SQUARE_HEIGHT = 300;
 
-export function CardArt({ recipe }: { recipe: Recipe }) {
+export function CardArt({
+  recipe,
+  height = SQUARE_HEIGHT,
+  corners = 'top',
+}: {
+  recipe: Recipe;
+  /** Art height — the deck sizes it per pose (short, closed, unfolded…). */
+  height?: number;
+  /** Which card corners the art sits in: top (vertical card) or left (split card). */
+  corners?: 'top' | 'left';
+}) {
   // Poll so the letter monogram upgrades to painted art in place as it lands.
   const art = useRecipeArt(recipe, { poll: true });
   // Remember which URL failed, resetting whenever heroImageUrl changes so an
@@ -38,7 +48,7 @@ export function CardArt({ recipe }: { recipe: Recipe }) {
     return (
       <View style={styles.circleWrap}>
         <Vignette
-          size={CIRCLE_DIAMETER}
+          size={Math.min(CIRCLE_DIAMETER, Math.max(0, height - 24))}
           localKey={localKey}
           remoteUrl={remoteUrl}
           blurhash={art?.blurhash}
@@ -50,24 +60,30 @@ export function CardArt({ recipe }: { recipe: Recipe }) {
     );
   }
 
+  const shape = [
+    styles.square,
+    { height },
+    corners === 'left' ? styles.squareLeft : styles.squareTop,
+  ];
+
   return (
-    <View style={styles.squareWrap}>
+    <View style={[styles.squareWrap, corners === 'left' ? styles.squareWrapFill : null]}>
       {hasArt ? (
         <FoodHeroImage
           localKey={localKey}
           remoteUrl={remoteUrl}
           blurhash={art?.blurhash}
-          height={SQUARE_HEIGHT}
+          height={height}
           cornerRadius={radius.sheet}
-          style={styles.square}
+          style={shape}
           onError={() => setFailedUrl(remoteUrl)}
         />
       ) : (
         <View
-          style={[styles.square, styles.monogram]}
+          style={[shape, styles.monogram]}
           accessibilityLabel={`${recipe.title}, no image yet`}
         >
-          <DisplayText size={96} color={palette.accentDeep}>
+          <DisplayText size={Math.round(Math.min(96, height * 0.32))} color={palette.accentDeep}>
             {letter}
           </DisplayText>
         </View>
@@ -97,11 +113,19 @@ const styles = StyleSheet.create({
   squareWrap: {
     width: '100%',
   },
+  squareWrapFill: {
+    height: '100%',
+  },
   square: {
     width: '100%',
-    height: SQUARE_HEIGHT,
+  },
+  squareTop: {
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
+  },
+  squareLeft: {
+    borderTopLeftRadius: radius.sheet,
+    borderBottomLeftRadius: radius.sheet,
   },
   monogram: {
     backgroundColor: palette.well,

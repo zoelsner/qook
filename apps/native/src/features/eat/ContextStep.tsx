@@ -4,10 +4,10 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text as RNText,
   TextInput,
-  TouchableWithoutFeedback,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -20,6 +20,7 @@ import { X, ArrowRight } from 'lucide-react-native';
 import { palette, spacing, typeScale } from '../../design';
 import { fontFamily } from '../../design/typography';
 import { useHaptics } from '../../hooks/useHaptics';
+import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
 import { useGenerationSession } from '../../stores/generationSession';
 import { todayISO } from '../week/weekDates';
 import { contextShortcuts } from './contextShortcuts';
@@ -37,6 +38,7 @@ export function ContextStep() {
   const beginGeneration = useGenerationSession((s) => s.beginGeneration);
   const [draft, setDraft] = useState(storedContext);
   const suggestions = useMemo(() => contextShortcuts(todayISO(), tier), [tier]);
+  const { isShort } = useLayoutMetrics();
 
   useEffect(() => {
     if (!tier) router.replace('/(eat)/energy');
@@ -75,12 +77,21 @@ export function ContextStep() {
 
   return (
     <View style={styles.root}>
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
+        {/* One keyboard owner + one scroll owner: short surfaces (closed Duo,
+            phone landscape, keyboard up) scroll instead of clipping the CTA,
+            taps on chips/buttons land while the keyboard is open, and a drag
+            dismisses the keyboard. */}
         <KeyboardAvoidingView
           style={styles.safe}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            showsVerticalScrollIndicator={false}
+          >
             <View style={styles.content}>
               <View style={styles.masthead}>
                 <DisplayText size={20} color={palette.ink}>qook</DisplayText>
@@ -172,7 +183,7 @@ export function ContextStep() {
                 ))}
               </View>
 
-              <View style={styles.flexSpacer} />
+              <View style={[styles.flexSpacer, isShort ? styles.flexSpacerShort : null]} />
 
               <PolishedButton
                 label={
@@ -209,8 +220,9 @@ export function ContextStep() {
                   Skip — surprise me
                 </BodyText>
               </Pressable>
+              <View style={{ height: spacing.md }} />
             </View>
-          </TouchableWithoutFeedback>
+          </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </View>
@@ -225,8 +237,14 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
   },
+  scrollContent: {
+    flexGrow: 1,
+  },
   content: {
     flex: 1,
+    width: '100%',
+    maxWidth: 520 + HORIZONTAL_PADDING * 2,
+    alignSelf: 'center',
     paddingHorizontal: HORIZONTAL_PADDING,
   },
   masthead: {
@@ -290,6 +308,10 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: spacing.lg,
     maxHeight: 96,
+  },
+  flexSpacerShort: {
+    minHeight: spacing.md,
+    maxHeight: spacing.lg,
   },
   // Same pill outline as the suggestion chips so skip reads as tappable
   // (Zach 2026-07-13: "put a little oval around it").

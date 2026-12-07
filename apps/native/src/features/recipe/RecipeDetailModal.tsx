@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -24,6 +24,9 @@ import type {
 } from '@qook/shared';
 
 import { FoodHeroImage } from '../../components/FoodHeroImage';
+import { Vignette } from '../../components/Vignette';
+import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
+import { recipeDetailLayout, type RecipeDetailLayout } from '../../design/screenLayouts';
 import { recipeShareText } from './shareRecipeText';
 import { splitStepInstruction, stepAccessibilityLabel } from './stepPresentation';
 import { currentDetailRecipe } from './currentDetailRecipe';
@@ -63,6 +66,13 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
   const router = useRouter();
   const { tap, press, select } = useHaptics();
   const insets = useSafeAreaInsets();
+  // Classify by the presented surface itself (a sheet can be narrower than
+  // the window), never the sheet's width against the window's height.
+  const [surface, setSurface] = useState({ width: 0, height: 0 });
+  const metrics = useLayoutMetrics({
+    containerWidth: surface.width,
+    containerHeight: surface.height,
+  });
   const queryClient = useQueryClient();
   const { data: fetchedRecipe, isLoading, isError, refetch } = useQuery({
     queryKey: ['recipe', recipeId],
@@ -172,7 +182,16 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
   };
 
   return (
-    <SafeAreaView edges={['top']} style={styles.root}>
+    <SafeAreaView
+      edges={['top', 'left', 'right']}
+      style={styles.root}
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setSurface((prev) =>
+          prev.width === width && prev.height === height ? prev : { width, height },
+        );
+      }}
+    >
       <View style={styles.heroNav} pointerEvents="box-none">
         <View style={styles.heroNavInner}>
           <HeroPill onPress={close} accessibilityLabel="Close">
@@ -243,6 +262,7 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
               toggleChecked(effectiveRecipeId, id);
             }}
             onAddAll={onAddAllToList}
+            layout={recipeDetailLayout(metrics, recipe.contentStatus === 'proposal')}
           />
         )}
       </ScrollView>
@@ -250,6 +270,7 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
 
       {recipe && recipe.contentStatus !== 'proposal' ? (
         <CookDock
+          centered={metrics.formFactor !== 'compact'}
           bottomInset={insets.bottom}
           isTodaysPick={isTodaysPick}
           onCook={onCookTonight}
@@ -267,6 +288,7 @@ function RecipeBody({
   onServingsChange,
   onToggleIngredient,
   onAddAll,
+  layout,
 }: {
   completionPanel?: React.ReactNode;
   recipe: Recipe;
@@ -275,6 +297,7 @@ function RecipeBody({
   onServingsChange: (n: number) => void;
   onToggleIngredient: (id: string) => void;
   onAddAll: () => void;
+  layout: RecipeDetailLayout;
 }) {
   const ingredientCount = recipe.contentStatus === 'proposal' ? recipe.proposalIngredients?.length ?? 0 : recipe.ingredients.reduce(
     (acc, group) => acc + group.items.length,
@@ -282,11 +305,11 @@ function RecipeBody({
   );
   const factor = recipe.servings > 0 ? servings / recipe.servings : 1;
 
-  return (
-    <View>
-      <View style={styles.hero}>
+  const heroBlock = (
+    <>
+      <View style={[styles.hero, { height: layout.heroHeight }]}>
         {recipe.imageStatus === 'failed' ? (
-          <View style={[styles.heroImage, styles.heroLetter]}>
+          <View style={[styles.heroImage, styles.heroLetter, { height: layout.heroHeight }]}>
             <DisplayText size={140} color={palette.accentDeep}>
               {(recipe.title.trim().charAt(0) || '·').toUpperCase()}
             </DisplayText>
@@ -296,16 +319,20 @@ function RecipeBody({
             localKey={recipe.localImageKey as SeedMealKey | undefined}
             remoteUrl={recipe.heroImageUrl}
             blurhash={recipe.blurhash}
-            height={340}
+            height={layout.heroHeight}
             cornerRadius={0}
-            style={styles.heroImage}
+            style={[styles.heroImage, { height: layout.heroHeight }]}
           />
         )}
         {recipe.imageStatus === 'pending' || recipe.imageStatus === 'generating' ? (
           <PaintingCaption />
         ) : null}
       </View>
+    </>
+  );
 
+  const titleBlock = (
+    <>
       <View style={styles.titleBlock}>
         <Mono size={10} bold color={palette.accentDeep}>
           {ENERGY_TIER_SUBTITLE[recipe.tier].toUpperCase()} · {recipe.cuisine.toUpperCase()}
@@ -327,7 +354,11 @@ function RecipeBody({
           ) : null}
         </View>
       </View>
+    </>
+  );
 
+  const stats = (
+    <>
       <View style={styles.statsSection}>
         <MenuRow label="Estimated time" value={`${recipe.timeMinutes} min`} />
         <ServesStepperRow servings={servings} onChange={onServingsChange} />
@@ -338,8 +369,11 @@ function RecipeBody({
           </BodyText>
         ) : null}
       </View>
+    </>
+  );
 
-      {completionPanel}
+  const ingredients = (
+    <>
       {recipe.contentStatus !== 'proposal' ? (
       <View style={styles.section}>
         <View style={styles.sectionHeaderRow}>
@@ -362,13 +396,14 @@ function RecipeBody({
             </BodyText>
           </Pressable>
         </View>
-        <View>
+        <View style={layout.ingredientColumns === 2 ? styles.ingredientGrid : null}>
           {recipe.ingredients.flatMap((group, gIdx) =>
             group.items.map((ing, iIdx) => {
               const rowId = rowKeyFor(group, ing, gIdx, iIdx);
               return (
                 <IngredientRow
                   key={rowId}
+                  half={layout.ingredientColumns === 2}
                   id={rowId}
                   ingredient={ing}
                   factor={factor}
@@ -382,7 +417,11 @@ function RecipeBody({
       </View>
 
       ) : null}
+    </>
+  );
 
+  const method = (
+    <>
       {recipe.steps.length > 0 ? (
         <View style={styles.section}>
           <View style={styles.sectionHeaderRow}>
@@ -485,6 +524,54 @@ function RecipeBody({
           </BodyText>
         </View>
       ) : null}
+    </>
+  );
+
+  // Expanded surfaces swap the full-bleed hero for a compact dish header
+  // (plate + title side by side) so the ingredients start above the fold.
+  const dishHeader = layout.compactHeader ? (
+    <View style={styles.dishHeader}>
+      <Vignette
+        size={152}
+        localKey={recipe.localImageKey as SeedMealKey | undefined}
+        remoteUrl={recipe.heroImageUrl}
+        blurhash={recipe.blurhash}
+        imageStatus={recipe.imageStatus}
+        title={recipe.title}
+      />
+      <View style={styles.dishHeaderTitle}>{titleBlock}</View>
+    </View>
+  ) : (
+    <>
+      {heroBlock}
+      {titleBlock}
+    </>
+  );
+
+  if (layout.split) {
+    // Duo open landscape: a cookbook spread inside the ONE outer ScrollView —
+    // dish, servings and ingredients on the left page, the method on the right.
+    return (
+      <View style={styles.spread}>
+        <View style={{ width: layout.leftPage }}>
+          {dishHeader}
+          {stats}
+          {completionPanel}
+          {ingredients}
+        </View>
+        <View style={[styles.spreadSpine, { marginHorizontal: layout.spineGap / 2 }]} />
+        <View style={{ width: layout.rightPage }}>{method}</View>
+      </View>
+    );
+  }
+
+  return (
+    <View>
+      {dishHeader}
+      {stats}
+      {completionPanel}
+      {ingredients}
+      <View style={layout.compactHeader ? styles.readableColumn : null}>{method}</View>
     </View>
   );
 }
@@ -495,12 +582,14 @@ function IngredientRow({
   factor,
   checked,
   onToggle,
+  half = false,
 }: {
   id: string;
   ingredient: Ingredient;
   factor: number;
   checked: boolean;
   onToggle: (id: string) => void;
+  half?: boolean;
 }) {
   const quantity = scaledIngredientQuantity(ingredient, factor);
   return (
@@ -508,6 +597,7 @@ function IngredientRow({
       onPress={() => onToggle(id)}
       style={({ pressed }) => [
         styles.ingredientRow,
+        half ? styles.ingredientRowHalf : null,
         pressed ? { opacity: 0.78 } : null,
       ]}
     >
@@ -682,15 +772,18 @@ function CookDock({
   bottomInset,
   isTodaysPick,
   onCook,
+  centered = false,
 }: {
   bottomInset: number;
   isTodaysPick: boolean;
   onCook: () => void;
+  centered?: boolean;
 }) {
   return (
     <View
       style={[
         styles.cookDock,
+        centered ? styles.cookDockCentered : null,
         { paddingBottom: Math.max(bottomInset, spacing.sm) + spacing.sm },
       ]}
     >
@@ -772,11 +865,45 @@ const styles = StyleSheet.create({
   completionPanel: { margin: spacing.lg, gap: spacing.sm },
   hero: {
     width: '100%',
-    height: 340,
+  },
+  dishHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: 24,
+    marginTop: spacing.sm,
+  },
+  // titleBlock brings its own 24 pt gutter for the full-bleed layout.
+  dishHeaderTitle: {
+    flex: 1,
+    marginLeft: -24,
+    marginTop: -spacing.md,
+  },
+  ingredientGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  ingredientRowHalf: {
+    width: '48%',
+  },
+  readableColumn: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+  },
+  spread: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  spreadSpine: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: 'stretch',
+    marginTop: spacing.lg,
+    backgroundColor: palette.statRuleColor,
   },
   heroImage: {
     width: '100%',
-    height: 340,
   },
   heroLetter: {
     backgroundColor: palette.well,
@@ -956,6 +1083,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  cookDockCentered: {
+    width: '100%',
+    maxWidth: 440 + 24,
+    alignSelf: 'center',
   },
   cookCta: {
     flex: 1,

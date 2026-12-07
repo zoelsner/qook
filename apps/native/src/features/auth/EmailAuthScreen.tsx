@@ -89,7 +89,7 @@ export function EmailAuthScreen() {
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScreenShell horizontalPadding={24}>
+      <ScreenShell horizontalPadding={24} maxWidth="form">
         <Pressable
           onPress={() => {
             tap();

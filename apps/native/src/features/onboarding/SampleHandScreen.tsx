@@ -12,6 +12,8 @@ import { PolishedButton } from '../../components/PolishedButton';
 import { IconPill } from '../../components/painted';
 import { palette, spacing } from '../../design';
 import { useHaptics } from '../../hooks/useHaptics';
+import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
+import { deckCardLayout } from '../../design/screenLayouts';
 import { DeckCard } from '../eat/DeckScreen';
 import { SAMPLE_HAND } from './sampleHand';
 import type { SeedMealKey } from '../../lib/assets';
@@ -25,6 +27,7 @@ export function SampleHandScreen() {
   const [position, setPosition] = useState(0);
   const [kept, setKept] = useState<Recipe[]>([]);
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+  const cardLayout = deckCardLayout(useLayoutMetrics({ gutter: 20 }));
   const recipe = SAMPLE_HAND[position];
   const advance = () => setPosition((p) => p + 1);
 
@@ -74,7 +77,12 @@ export function SampleHandScreen() {
       <View style={{ height: spacing.md }} />
 
       {recipe ? (
-        <>
+        <View
+          style={[
+            styles.stage,
+            cardLayout.maxWidth != null ? { maxWidth: cardLayout.maxWidth } : null,
+          ]}
+        >
           <DeckCard
             key={recipe.id}
             recipe={recipe}
@@ -84,6 +92,7 @@ export function SampleHandScreen() {
             onCookTonight={() => handleOpenRecipe(recipe)}
             onKeep={handleKeep}
             onPass={advance}
+            layout={cardLayout}
           />
           {kept.length > 0 ? (
             <Pressable
@@ -108,7 +117,7 @@ export function SampleHandScreen() {
               Skip — sign in now
             </BodyText>
           </Pressable>
-        </>
+        </View>
       ) : (
         <View style={styles.emptyWell}>
           <Mono size={10} bold color={palette.accentDeep}>
@@ -290,6 +299,10 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs + 2,
     borderRadius: 999,
     backgroundColor: palette.well,
+  },
+  stage: {
+    width: '100%',
+    alignSelf: 'center',
   },
   skipRow: {
     alignSelf: 'center',

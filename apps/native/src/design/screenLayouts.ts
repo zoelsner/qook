@@ -70,3 +70,59 @@ export function weekLayout(m: LayoutMetrics): WeekLayout {
 export function centeredGutter(m: LayoutMetrics, maxWidth: MaxWidthPreset): number {
   return m.gutter + (m.innerWidth - cappedWidth(m.innerWidth, maxWidth)) / 2;
 }
+
+export interface RecipeDetailLayout {
+  /** Cookbook spread (Duo open landscape, finished recipes only). */
+  split: boolean;
+  /** Page widths for the spread, each including its own 24 pt gutter. */
+  leftPage: number;
+  rightPage: number;
+  spineGap: number;
+  /** Plate + title header instead of the full-bleed hero. */
+  compactHeader: boolean;
+  heroHeight: number;
+  ingredientColumns: 1 | 2;
+}
+
+export function recipeDetailLayout(m: LayoutMetrics, isProposal: boolean): RecipeDetailLayout {
+  const panes = m.formFactor === 'expandedLandscape' ? m.paneWidths : null;
+  // Unfinished (proposal) recipes keep a single column so the completion
+  // panel stays full width.
+  const split = panes != null && !isProposal;
+  return {
+    split,
+    leftPage: split ? panes.left + m.gutter : 0,
+    rightPage: split ? panes.right + m.gutter : 0,
+    spineGap: split ? panes.gap : 0,
+    compactHeader: m.formFactor !== 'compact',
+    heroHeight: m.isVeryShort ? 170 : m.isShort ? 220 : 340,
+    ingredientColumns: m.formFactor === 'expandedPortrait' && !isProposal ? 2 : 1,
+  };
+}
+
+export interface DeckCardLayout {
+  orientation: 'vertical' | 'horizontal';
+  /** Centered card cap; undefined = full column width. */
+  maxWidth: number | undefined;
+  artHeight: number;
+  /** Fixed card height for the horizontal split card. */
+  cardHeight: number | undefined;
+}
+
+export function deckCardLayout(m: LayoutMetrics): DeckCardLayout {
+  if (m.formFactor === 'expandedLandscape') {
+    const cardHeight = Math.max(340, Math.min(430, m.safeHeight - 170));
+    return {
+      orientation: 'horizontal',
+      maxWidth: Math.min(780, m.innerWidth),
+      artHeight: cardHeight,
+      cardHeight,
+    };
+  }
+  if (m.formFactor === 'expandedPortrait') {
+    return { orientation: 'vertical', maxWidth: 460, artHeight: 330, cardHeight: undefined };
+  }
+  // Standard tall iPhones keep the original 300 pt art.
+  const artHeight = m.isVeryShort ? 160 : m.isShort ? 205 : 300;
+  return { orientation: 'vertical', maxWidth: undefined, artHeight, cardHeight: undefined };
+}

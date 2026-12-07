@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { computeLayoutMetrics, type EdgeInsets } from './layoutMetrics';
-import { centeredGutter, tonightLayout, weekLayout } from './screenLayouts';
+import {
+  centeredGutter,
+  deckCardLayout,
+  recipeDetailLayout,
+  tonightLayout,
+  weekLayout,
+} from './screenLayouts';
 
 const ins = (top: number, bottom: number, left: number, right: number): EdgeInsets => ({
   top,
@@ -118,5 +124,69 @@ describe('centeredGutter', () => {
     // innerWidth 621 capped to 620
     expect(centeredGutter(duoOpenPortrait, 'prose')).toBe(24.5);
     expect(centeredGutter(duoOpenLandscape, 'none')).toBe(24);
+  });
+});
+
+describe('deckCardLayout', () => {
+  test('compact art height steps down on short / very short surfaces', () => {
+    expect(deckCardLayout(iphone16Pro).artHeight).toBe(300);
+    expect(deckCardLayout(duoClosed).artHeight).toBe(205);
+    expect(deckCardLayout(phoneLandscape).artHeight).toBe(160);
+    expect(deckCardLayout(iphone16Pro).orientation).toBe('vertical');
+    expect(deckCardLayout(iphone16Pro).maxWidth).toBe(undefined);
+  });
+
+  test('open portrait centers a 460 pt vertical card', () => {
+    const d = deckCardLayout(duoOpenPortrait);
+    expect(d.orientation).toBe('vertical');
+    expect(d.maxWidth).toBe(460);
+    expect(d.artHeight).toBe(330);
+  });
+
+  test('open landscape splits horizontally with a clamped card height', () => {
+    const d = deckCardLayout(duoOpenLandscape);
+    expect(d.orientation).toBe('horizontal');
+    expect(d.maxWidth).toBe(780);
+    // safeHeight 635 − 170 = 465 → clamped to 430
+    expect(d.cardHeight).toBe(430);
+    expect(d.artHeight).toBe(430);
+    const squat = deckCardLayout(
+      computeLayoutMetrics({ width: 951, height: 560, insets: ins(0, 34, 0, 84) }),
+    );
+    // safeHeight 526 − 170 = 356
+    expect(squat.cardHeight).toBe(356);
+  });
+});
+
+describe('recipeDetailLayout', () => {
+  test('compact keeps the full-bleed hero, sized by height', () => {
+    const tall = recipeDetailLayout(iphone16Pro, false);
+    expect(tall.split).toBe(false);
+    expect(tall.compactHeader).toBe(false);
+    expect(tall.heroHeight).toBe(340);
+    expect(recipeDetailLayout(duoClosed, false).heroHeight).toBe(220);
+    expect(recipeDetailLayout(phoneLandscape, false).heroHeight).toBe(170);
+  });
+
+  test('open portrait: compact header + two ingredient columns', () => {
+    const r = recipeDetailLayout(duoOpenPortrait, false);
+    expect(r.compactHeader).toBe(true);
+    expect(r.ingredientColumns).toBe(2);
+    expect(r.split).toBe(false);
+  });
+
+  test('open landscape: cookbook spread pages meet at the fold', () => {
+    const r = recipeDetailLayout(duoOpenLandscape, false);
+    expect(r.split).toBe(true);
+    expect(r.leftPage).toBe(455.5);
+    expect(r.rightPage).toBe(371.5);
+    expect(r.spineGap).toBe(40);
+    // left inset 0 + left page + gap/2 lands exactly on x = 475.5
+    expect(r.leftPage + r.spineGap / 2).toBe(951 / 2);
+  });
+
+  test('unfinished recipes never split or grid', () => {
+    expect(recipeDetailLayout(duoOpenLandscape, true).split).toBe(false);
+    expect(recipeDetailLayout(duoOpenPortrait, true).ingredientColumns).toBe(1);
   });
 });
