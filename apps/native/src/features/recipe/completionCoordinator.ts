@@ -10,11 +10,18 @@ export function createCompletionCoordinator(deps: {
   fetch: (id: string) => Promise<Recipe | null>;
   adopt: (oldId: string, recipe: Recipe) => void;
 }) {
+  let generation = 0;
   const states = new Map<string, CompletionState>();
   const pending = new Map<string, Promise<Recipe>>();
   const listeners = new Set<() => void>();
   const set = (id: string, state: CompletionState) => { states.set(id, state); listeners.forEach(fn => fn()); };
   return {
+    clear() {
+      generation++;
+      states.clear();
+      pending.clear();
+      listeners.forEach(fn => fn());
+    },
     get: (id: string) => states.get(id) ?? IDLE_COMPLETION,
     subscribe: (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
     complete(recipe: Recipe): Promise<Recipe> {
@@ -22,10 +29,14 @@ export function createCompletionCoordinator(deps: {
       if (inflight) return inflight;
       if (recipe.contentStatus !== 'proposal') return Promise.resolve(recipe);
       set(recipe.id, { status: 'pending' });
+      const started = generation;
       const task = Promise.resolve().then(async () => {
         try {
+          if (started !== generation) throw new Error('Account changed');
           const result = await deps.fill(recipe);
+          if (started !== generation) throw new Error('Account changed');
           const full = await deps.fetch(result.recipeId);
+          if (started !== generation) throw new Error('Account changed');
           if (!full || full.contentStatus === 'proposal') throw new Error('The recipe is still unfinished. Try again.');
           const retained = { ...full, generationSessionId: recipe.generationSessionId ?? full.generationSessionId };
           deps.adopt(recipe.id, retained);
@@ -33,9 +44,9 @@ export function createCompletionCoordinator(deps: {
           return retained;
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Couldn’t finish this recipe. Try again.';
-          set(recipe.id, { status: 'error', message });
+          if (started === generation) set(recipe.id, { status: 'error', message });
           throw error;
-        } finally { pending.delete(recipe.id); }
+        } finally { if (started === generation) pending.delete(recipe.id); }
       });
       pending.set(recipe.id, task);
       return task;

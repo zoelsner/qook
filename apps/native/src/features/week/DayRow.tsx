@@ -36,6 +36,7 @@ export function DayRow({
   const clearDay = useWeekPlan((state) => state.clearDay);
   const day = useWeekPlan((state) => state.plan[date]);
 
+  const today = isToday(date);
   const { weekday } = formatDayShort(date);
   const activeTier = day?.energy;
   const pick = activePickFor(day);
@@ -73,17 +74,17 @@ export function DayRow({
         onPress={() => onOpenRecipe(pick.id)}
         onLongPress={onClearDay}
         delayLongPress={400}
-        style={[styles.row, isToday(date) ? styles.todayRow : null]}
+        style={[styles.row, today ? styles.todayRow : null]}
         accessibilityRole="button"
         accessibilityLabel={`${weekday}: ${pick.title}. Long-press to clear.`}
       >
-        <View style={styles.dayLabel}>
-          {isToday(date) ? <View style={styles.todayDot} /> : <View style={styles.todayDotSpacer} />}
-          <Mono size={12} bold color={palette.ink}>
-            {isToday(date) ? 'TONIGHT' : weekday}
-          </Mono>
-        </View>
-        {isToday(date) ? (
+        {today ? null : (
+          <View style={styles.dayLabel}>
+            <View style={styles.todayDotSpacer} />
+            <Mono size={12} bold color={palette.ink}>{weekday}</Mono>
+          </View>
+        )}
+        {today ? (
           <View>
             <Vignette
               size={70}
@@ -103,7 +104,13 @@ export function DayRow({
           </View>
         ) : null}
         <View style={styles.pickArea}>
-          <BodyText size={14} weight="semi" color={palette.ink} numberOfLines={1}>
+          {today ? (
+            <View style={styles.tonightLabel}>
+              <View style={styles.todayDot} />
+              <Mono size={10} bold color={palette.ink}>TONIGHT</Mono>
+            </View>
+          ) : null}
+          <BodyText size={14} weight="semi" color={palette.ink} numberOfLines={today ? 2 : 1}>
             {pick.title}
           </BodyText>
           <Mono size={10} color={palette.textSecondary} numberOfLines={1}>
@@ -129,7 +136,7 @@ export function DayRow({
 
   return (
     <Pressable
-      style={styles.row}
+      style={[styles.row, today && styles.todayEmptyRow]}
       onPress={() => {
         if (activeTier && onOpenDay) onOpenDay(date, activeTier);
       }}
@@ -137,7 +144,7 @@ export function DayRow({
       accessibilityLabel={`Open ${weekday} — pick from your bench or deal fresh ideas`}
     >
       <View style={styles.dayLabel}>
-        {isToday(date) ? <View style={styles.todayDot} /> : <View style={styles.todayDotSpacer} />}
+        {today ? <View style={styles.todayDot} /> : <View style={styles.todayDotSpacer} />}
         <Mono size={12} bold color={palette.ink}>
           {weekday}
         </Mono>
@@ -191,6 +198,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderBottomWidth: 0,
     marginVertical: 4,
+  },
+  todayEmptyRow: {
+    paddingHorizontal: 18,
+  },
+  tonightLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   dayLabel: {
     width: 56,

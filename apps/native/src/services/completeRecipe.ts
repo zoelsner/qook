@@ -1,4 +1,3 @@
-import { api } from './api';
 import { createCompletionCoordinator } from '../features/recipe/completionCoordinator';
 import { useWeekPlan } from '../stores/weekPlan';
 import { useCookSession } from '../stores/cookSession';
@@ -14,7 +13,13 @@ export function adoptCompletedRecipe(oldId: string, full: import('@qook/shared')
 }
 
 export const recipeCompletion = createCompletionCoordinator({
-  fill: recipe => api.fillRecipe(recipe.id, undefined, recipe.generationSessionId),
-  fetch: id => api.getRecipeById(id),
+  fill: async recipe => {
+    const { api } = await import('./api');
+    return api.fillRecipe(recipe.id, undefined, recipe.generationSessionId);
+  },
+  fetch: async id => {
+    const { api } = await import('./api');
+    return api.getRecipeById(id);
+  },
   adopt: adoptCompletedRecipe,
 });

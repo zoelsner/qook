@@ -1,14 +1,15 @@
 import { usePrefs } from '../stores/prefs';
-import { ensureSession, supabase } from './supabase';
+import { localAccount } from './localAccount';
+import { supabase } from './supabase';
 import { userPreferencesRow } from './userPreferencesPayload';
 
 export async function syncUserPreferences(): Promise<void> {
-  await ensureSession();
-
-  const { data: sessionData } = await supabase.auth.getSession();
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
   const userId = sessionData.session?.user.id;
   if (!userId) throw new Error('no_session');
 
+  await localAccount.assertOwner(userId);
   const prefs = usePrefs.getState();
   const { error } = await supabase.from('user_preferences').upsert(
     {

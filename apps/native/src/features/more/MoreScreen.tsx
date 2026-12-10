@@ -11,11 +11,16 @@ import { palette, spacing } from '../../design';
 import { useHaptics } from '../../hooks/useHaptics';
 import { useWeekPlan } from '../../stores/weekPlan';
 import { usePrefs } from '../../stores/prefs';
-import { useCookSession } from '../../stores/cookSession';
-import { useGenerationSession } from '../../stores/generationSession';
+import { localAccount } from '../../services/localAccount';
+import { completeSignIn } from '../../services/completeSignIn';
 import { todayISO } from '../week/weekDates';
-import { supabase, signInWithApple } from '../../services/supabase';
-import { StorageKeys, clearAuthFlags, writeString } from '../../lib/storage';
+import {
+  supabase,
+  signInWithApple,
+  requestAppleAuthorizationCode,
+} from '../../services/supabase';
+import { hasAppleIdentity } from '../../services/appleIdentity';
+import { clearAuthFlags } from '../../lib/storage';
 
 interface MoreRow {
   label: string;
@@ -108,7 +113,7 @@ export function MoreScreen() {
       const result = await signInWithApple();
       if (result === 'ok') {
         // The account row updates itself off onAuthStateChange above.
-        await writeString(StorageKeys.authMode, 'apple');
+        await completeSignIn('apple');
         queryClient.clear();
       }
     } catch (e) {
@@ -122,18 +127,27 @@ export function MoreScreen() {
   const handleSignOut = () => {
     confirm(
       'Sign out?',
-      "You'll be signed out on this device.",
+      'Signing out clears your saved plans, recipes, and preferences on this device.',
       async () => {
         if (accountBusy) return;
         setAccountBusy(true);
         try {
           const { error } = await supabase.auth.signOut();
           if (error) throw error;
-          await clearAuthFlags();
-          router.replace('/(auth)/sign-in');
+          try {
+            await localAccount.clear();
+          } catch (e) {
+            if (__DEV__) console.warn('[account] sign-out cleanup failed', e);
+            Alert.alert('Signed out', 'Device cleanup could not finish. Qook will retry when you sign in.');
+          } finally {
+            // The auth session has already ended. A new sign-in will retry
+            // interrupted cleanup before allowing access to any local data.
+            await clearAuthFlags();
+            router.replace('/(auth)/sign-in');
+          }
         } catch (e) {
           if (__DEV__) console.warn('[account] sign out failed', e);
-          Alert.alert('Could not sign out', 'Please try again. Your saved data on this device has been kept.');
+          Alert.alert('Could not sign out', 'Please try again.');
         } finally {
           setAccountBusy(false);
         }
@@ -158,8 +172,47 @@ export function MoreScreen() {
               const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
               if (sessionError) throw sessionError;
               if (!sessionData.session) throw new Error('no_session');
-              const { error } = await supabase.functions.invoke('delete-account');
-              if (error) throw error;
+              const { data: liveUserData, error: liveUserError } = await supabase.auth.getUser();
+              if (liveUserError) throw liveUserError;
+              const liveUser = liveUserData?.user ?? sessionData.session.user;
+              let appleAuthorizationCode: string | undefined;
+              if (hasAppleIdentity(liveUser)) {
+                const appleConfirm = await requestAppleAuthorizationCode();
+                if (appleConfirm.status === 'canceled') {
+                  setAccountBusy(false);
+                  return;
+                }
+                appleAuthorizationCode = appleConfirm.authorizationCode;
+              }
+              const { error } = await supabase.functions.invoke('delete-account', {
+                body: appleAuthorizationCode ? { appleAuthorizationCode } : undefined,
+              });
+              if (error) {
+                let serverMessage: string | null = null;
+                try {
+                  const ctx = (error as { context?: { json?: () => Promise<unknown> } }).context;
+                  if (ctx && typeof ctx.json === 'function') {
+                    const payload = (await ctx.json()) as { code?: unknown; message?: unknown };
+                    if (
+                      typeof payload?.message === 'string' &&
+                      payload.message.trim() &&
+                      (payload.code === 'apple_identity_mismatch' ||
+                        payload.code === 'invalid_apple_id_token' ||
+                        payload.code === 'apple_identity_unavailable')
+                    ) {
+                      serverMessage = payload.message.trim();
+                    }
+                  }
+                } catch {
+                  // Fall back to generic deletion alert when error body is unreadable.
+                }
+                if (serverMessage) {
+                  setAccountBusy(false);
+                  Alert.alert('Could not delete', serverMessage);
+                  return;
+                }
+                throw error;
+              }
             } catch (e) {
               setAccountBusy(false);
               if (__DEV__) console.warn('[account] delete failed', e);
@@ -170,14 +223,10 @@ export function MoreScreen() {
               return; // Keep local state when the session read or server call fails.
             }
             // Deletion succeeded — clear app data even if logout needs a retry.
-            clearAll();
-            useGenerationSession.getState().reset();
-            usePrefs.getState().resetPrefs();
-            useCookSession.setState({ byRecipe: {} });
-            queryClient.clear();
             const finishSignOut = async () => {
               setAccountBusy(true);
               try {
+                await localAccount.clear();
                 const { error } = await supabase.auth.signOut();
                 if (error) throw error;
                 await clearAuthFlags();
@@ -186,7 +235,7 @@ export function MoreScreen() {
                 if (__DEV__) console.warn('[account] post-delete sign out failed', e);
                 Alert.alert(
                   'Account deleted',
-                  'Your saved data on this device has been cleared, but we couldn’t finish signing out. Retry to finish signing out.',
+                  'Retry to finish signing out and clearing this device.',
                   [
                     { text: 'Later', style: 'cancel' },
                     { text: 'Retry', onPress: finishSignOut },

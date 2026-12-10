@@ -125,9 +125,7 @@ export function WeekScreen() {
 
       <View style={{ height: spacing.lg }} />
 
-      <View style={styles.pinnedToday}>
-        <DayRow date={days[0]} onOpenRecipe={onOpenRecipe} onOpenDay={onOpenDay} />
-      </View>
+      <DayRow date={days[0]} onOpenRecipe={onOpenRecipe} onOpenDay={onOpenDay} />
 
       <View style={styles.card}>
         <ScrollView
@@ -236,9 +234,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: -6,
     bottom: -8,
-  },
-  pinnedToday: {
-    paddingHorizontal: 18,
   },
   card: {
     flex: 1,
