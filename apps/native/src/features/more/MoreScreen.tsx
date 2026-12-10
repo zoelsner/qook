@@ -172,8 +172,11 @@ export function MoreScreen() {
               const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
               if (sessionError) throw sessionError;
               if (!sessionData.session) throw new Error('no_session');
+              const { data: liveUserData, error: liveUserError } = await supabase.auth.getUser();
+              if (liveUserError) throw liveUserError;
+              const liveUser = liveUserData?.user ?? sessionData.session.user;
               let appleAuthorizationCode: string | undefined;
-              if (hasAppleIdentity(sessionData.session.user)) {
+              if (hasAppleIdentity(liveUser)) {
                 const appleConfirm = await requestAppleAuthorizationCode();
                 if (appleConfirm.status === 'canceled') {
                   setAccountBusy(false);
@@ -184,7 +187,32 @@ export function MoreScreen() {
               const { error } = await supabase.functions.invoke('delete-account', {
                 body: appleAuthorizationCode ? { appleAuthorizationCode } : undefined,
               });
-              if (error) throw error;
+              if (error) {
+                let serverMessage: string | null = null;
+                try {
+                  const ctx = (error as { context?: { json?: () => Promise<unknown> } }).context;
+                  if (ctx && typeof ctx.json === 'function') {
+                    const payload = (await ctx.json()) as { code?: unknown; message?: unknown };
+                    if (
+                      typeof payload?.message === 'string' &&
+                      payload.message.trim() &&
+                      (payload.code === 'apple_identity_mismatch' ||
+                        payload.code === 'invalid_apple_id_token' ||
+                        payload.code === 'apple_identity_unavailable')
+                    ) {
+                      serverMessage = payload.message.trim();
+                    }
+                  }
+                } catch {
+                  // Fall back to generic deletion alert when error body is unreadable.
+                }
+                if (serverMessage) {
+                  setAccountBusy(false);
+                  Alert.alert('Could not delete', serverMessage);
+                  return;
+                }
+                throw error;
+              }
             } catch (e) {
               setAccountBusy(false);
               if (__DEV__) console.warn('[account] delete failed', e);

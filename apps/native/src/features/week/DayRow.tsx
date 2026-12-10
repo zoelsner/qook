@@ -136,7 +136,7 @@ export function DayRow({
 
   return (
     <Pressable
-      style={styles.row}
+      style={[styles.row, today && styles.todayEmptyRow]}
       onPress={() => {
         if (activeTier && onOpenDay) onOpenDay(date, activeTier);
       }}
@@ -198,6 +198,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderBottomWidth: 0,
     marginVertical: 4,
+  },
+  todayEmptyRow: {
+    paddingHorizontal: 18,
   },
   tonightLabel: {
     flexDirection: 'row',

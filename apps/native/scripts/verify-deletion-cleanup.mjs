@@ -38,7 +38,7 @@ const scenarios = [
   'success', 'serverFailure', 'sessionThrows', 'sessionReturnsError', 'sessionNull',
   'deleteSignOutReturnsError', 'deleteSignOutThrows',
   'ordinarySignOutReturnsError', 'ordinarySignOutThrows', 'ordinarySignOutSuccess',
-  'appleCanceled', 'appleAuthorized',
+  'appleCanceled', 'appleAuthorized', 'appleIdentityMismatch',
 ];
 for (const scenario of scenarios) {
   const recipe = { id: 'recipe', title: 'Dinner' };
@@ -84,6 +84,10 @@ for (const scenario of scenarios) {
           const user = { app_metadata: { provider: apple ? 'apple' : 'email' } };
           return { data: { session: scenario === 'sessionNull' ? null : { user } } };
         },
+        getUser: async () => {
+          const user = { app_metadata: { provider: apple ? 'apple' : 'email' } };
+          return { data: { user }, error: null };
+        },
         signOut: async () => {
           calls.push('signOut');
           if (failSignOut && scenario.endsWith('Throws')) throw Error('offline');
@@ -93,6 +97,16 @@ for (const scenario of scenarios) {
       functions: { invoke: async (name, options) => {
         calls.push(name);
         assert.deepEqual(options.body, apple ? { appleAuthorizationCode: 'code' } : undefined);
+        if (scenario === 'appleIdentityMismatch') {
+          const err = Error('Edge Function returned a non-2xx status code');
+          err.context = {
+            json: async () => ({
+              code: 'apple_identity_mismatch',
+              message: 'Confirm with the Apple account linked to Qook.',
+            }),
+          };
+          return { error: err };
+        }
         return { error: scenario === 'serverFailure' ? Error('offline') : null };
       } },
     },
@@ -129,7 +143,7 @@ for (const scenario of scenarios) {
     assert.deepEqual(calls, ['delete-account', 'signOut', 'signOut']);
   } else {
     const expected = apple ? ['apple'] : [];
-    if (deleted || scenario === 'serverFailure') expected.push('delete-account');
+    if (deleted || scenario === 'serverFailure' || scenario === 'appleIdentityMismatch') expected.push('delete-account');
     if (ordinary || deleted) expected.push('signOut');
     assert.deepEqual(calls, expected);
   }
@@ -137,7 +151,11 @@ for (const scenario of scenarios) {
   assert.equal(disk.get(StorageKeys.authMode), cleared ? undefined : 'email');
   assert.equal(disk.get(StorageKeys.localOwner), cleared ? 'signed-out' : 'A');
   if (!cleared && scenario !== 'appleCanceled') {
-    assert.equal(alerts.shift().title, ordinary ? 'Could not sign out' : 'Could not delete');
+    const alert = alerts.shift();
+    assert.equal(alert.title, ordinary ? 'Could not sign out' : 'Could not delete');
+    if (scenario === 'appleIdentityMismatch') {
+      assert.equal(alert.message, 'Confirm with the Apple account linked to Qook.');
+    }
   }
   assert.equal(alerts.length, 0);
   assert.equal(busy, false);
