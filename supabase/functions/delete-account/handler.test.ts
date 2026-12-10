@@ -2,8 +2,10 @@ import {
   handleDeleteAccount,
   userHasAppleIdentity,
   type DeleteAccountDeps,
+  type DeleteAccountUser,
 } from "./handler.ts";
-import type { AppleRevokeConfig } from "../_shared/appleRevoke.ts";
+import { exchangeIdToken, generateTestKeyPair } from "../_shared/appleRevoke.fixtures.ts";
+import { revokeAppleAuthorizationCode, type AppleRevokeConfig } from "../_shared/appleRevoke.ts";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`assertion failed: ${msg}`);
@@ -60,33 +62,87 @@ Deno.test("email user deletes directly without Apple revocation", async () => {
   assert(deletedId === "user-1", "deletes user");
 });
 
-Deno.test("Apple user requires authorizationCode and revokes before deleting", async () => {
-  const order: string[] = [];
+async function deleteWithExchange(
+  idToken: unknown,
+  identities: NonNullable<DeleteAccountUser["identities"]>,
+) {
+  const calls: string[] = [];
+  const { privateKeyPem } = await generateTestKeyPair();
   const res = await handleDeleteAccount(
     new Request("https://example.com/delete-account", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ appleAuthorizationCode: "fresh-code" }),
     }),
     makeDeps({
       authenticate: async () => ({
-        id: "apple-user",
-        identities: [{ provider: "apple" }],
+        id: "qook-user",
+        app_metadata: { providers: ["email", "apple"] },
+        identities,
       }),
-      revokeApple: async (code) => {
-        order.push(`revoke:${code}`);
-      },
+      getAppleConfig: () => ({ ...dummyConfig, privateKeyPem, clientId: "configured.client" }),
+      revokeApple: (params) => revokeAppleAuthorizationCode({
+        ...params,
+        fetcher: async (input, init) => {
+          const path = new URL(String(input)).pathname;
+          calls.push(path);
+          assert(init?.redirect === "error", "direct Apple connection required");
+          if (path === "/auth/token") {
+            return Response.json({ id_token: idToken, refresh_token: "apple-refresh" });
+          }
+          assert(path === "/auth/revoke", "expected revocation");
+          return new Response(null, { status: 200 });
+        },
+      }),
       deleteUser: async (id) => {
-        order.push(`delete:${id}`);
+        calls.push(`delete:${id}`);
         return { error: null };
       },
     }),
   );
-  assert(res.status === 200, "returns 200");
-  assert(
-    order.join(",") === "revoke:fresh-code,delete:apple-user",
-    "revokes Apple token before deleting user",
-  );
+  return { res, calls };
+}
+
+const claims = { aud: "configured.client" };
+const appleIdentity = { provider: "apple", id: "fallback-id", identity_data: { sub: "linked-sub" } };
+
+Deno.test("matching Apple subject revokes then deletes, including the legacy identity.id fallback", async () => {
+  for (const identity of [appleIdentity, { provider: "apple", id: "linked-sub" }]) {
+    const { res, calls } = await deleteWithExchange(exchangeIdToken(claims), [identity]);
+    assert(res.status === 200, "returns 200");
+    assert(calls.join(",") === "/auth/token,/auth/revoke,delete:qook-user", "revokes before delete");
+  }
+});
+
+Deno.test("subject mismatch stops after exchange even if a different provider matches", async () => {
+  const { res, calls } = await deleteWithExchange(exchangeIdToken({ ...claims, sub: "fallback-id" }), [
+    { provider: "email", identity_data: { sub: "fallback-id" } },
+    appleIdentity,
+  ]);
+  assert(res.status === 403 && (await res.json()).code === "apple_identity_mismatch", "typed 403");
+  assert(calls.join(",") === "/auth/token", "only exchanges the code");
+});
+
+for (const [label, token] of Object.entries({
+  missing: undefined,
+  malformed: "bad-token",
+  "invalid JSON": "e30.ew.c2ln",
+  "missing signature": exchangeIdToken(claims).replace(/\.[^.]+$/, "."),
+  "wrong issuer": exchangeIdToken({ ...claims, iss: "https://example.com" }),
+  "wrong audience": exchangeIdToken(),
+  "missing subject": exchangeIdToken({ ...claims, sub: undefined }),
+  expired: exchangeIdToken({ ...claims, exp: 1 }),
+})) {
+  Deno.test(`Apple ID token with ${label} rejects before revoke and delete`, async () => {
+    const { res, calls } = await deleteWithExchange(token, [appleIdentity]);
+    assert(res.status === 400 && (await res.json()).code === "invalid_apple_id_token", "typed 400");
+    assert(calls.join(",") === "/auth/token", "only exchanges the code");
+  });
+}
+
+Deno.test("Apple metadata without a linked subject rejects before Apple exchange or deletion", async () => {
+  const { res, calls } = await deleteWithExchange(exchangeIdToken(claims), []);
+  assert(res.status === 403 && (await res.json()).code === "apple_identity_unavailable", "typed 403");
+  assert(calls.length === 0, "no side effects");
 });
 
 Deno.test("Apple user without authorizationCode gets 400 and user is NOT deleted", async () => {
@@ -119,7 +175,7 @@ Deno.test("Apple revocation failure fails closed and does NOT delete user", asyn
     makeDeps({
       authenticate: async () => ({
         id: "apple-user",
-        app_metadata: { provider: "apple" },
+        identities: [appleIdentity],
       }),
       revokeApple: async () => {
         throw new Error("apple_token_revoke_failed:400");

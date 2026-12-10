@@ -83,8 +83,51 @@ export async function createAppleClientSecret(
   return `${signingInput}.${base64UrlEncode(signature)}`;
 }
 
+export class AppleIdentityError extends Error {
+  constructor(readonly code: "invalid_apple_id_token" | "apple_identity_mismatch") {
+    super(code);
+  }
+}
+
+function decodeSegment(segment: string): Uint8Array {
+  if (!/^[A-Za-z0-9_-]+$/.test(segment)) throw new Error("Invalid JWT segment");
+  const bytes = atob(segment.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(bytes, (char) => char.charCodeAt(0));
+}
+
+// OIDC Core §3.1.3.7 permits TLS server authentication for ID tokens obtained
+// directly from the token endpoint. Only use this on Apple's HTTPS exchange
+// response (redirects disabled). The request body supplies only the code.
+function validateExchangeIdentity(
+  idToken: unknown,
+  clientId: string,
+  linkedSubjects: readonly string[],
+  nowSeconds: number,
+): void {
+  let subject: string;
+  try {
+    const parts = typeof idToken === "string" ? idToken.split(".") : [];
+    if (parts.length !== 3) throw new Error("Invalid JWT");
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const header = JSON.parse(decoder.decode(decodeSegment(parts[0])));
+    const claims = JSON.parse(decoder.decode(decodeSegment(parts[1])));
+    decodeSegment(parts[2]);
+    if (
+      header?.alg !== "RS256" || claims?.iss !== APPLE_AUDIENCE ||
+      claims.aud !== clientId || !Number.isFinite(claims.exp) || claims.exp <= nowSeconds ||
+      typeof claims.sub !== "string" || !claims.sub.trim()
+    ) throw new Error("Invalid ID token claims");
+    subject = claims.sub;
+  } catch {
+    throw new AppleIdentityError("invalid_apple_id_token");
+  }
+
+  if (!linkedSubjects.includes(subject)) throw new AppleIdentityError("apple_identity_mismatch");
+}
+
 export async function revokeAppleAuthorizationCode(params: {
   authorizationCode: string;
+  linkedSubjects: readonly string[];
   config: AppleRevokeConfig;
   fetcher?: typeof fetch;
   nowSeconds?: number;
@@ -103,6 +146,7 @@ export async function revokeAppleAuthorizationCode(params: {
   });
   const tokenRes = await fetcher(APPLE_TOKEN_URL, {
     method: "POST",
+    redirect: "error",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: tokenBody.toString(),
   });
@@ -110,9 +154,16 @@ export async function revokeAppleAuthorizationCode(params: {
     throw new Error(`apple_token_exchange_failed:${tokenRes.status}`);
   }
   const tokenJson = (await tokenRes.json()) as {
+    id_token?: unknown;
     refresh_token?: unknown;
     access_token?: unknown;
   };
+  validateExchangeIdentity(
+    tokenJson?.id_token,
+    params.config.clientId,
+    params.linkedSubjects,
+    params.nowSeconds ?? Math.floor(Date.now() / 1000),
+  );
   const refreshToken =
     typeof tokenJson.refresh_token === "string" && tokenJson.refresh_token.trim()
       ? tokenJson.refresh_token.trim()
@@ -134,6 +185,7 @@ export async function revokeAppleAuthorizationCode(params: {
   });
   const revokeRes = await fetcher(APPLE_REVOKE_URL, {
     method: "POST",
+    redirect: "error",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: revokeBody.toString(),
   });

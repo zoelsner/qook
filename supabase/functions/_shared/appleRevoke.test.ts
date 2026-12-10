@@ -1,3 +1,4 @@
+import { exchangeIdToken, generateTestKeyPair } from "./appleRevoke.fixtures.ts";
 import {
   createAppleClientSecret,
   readAppleRevokeConfig,
@@ -16,26 +17,6 @@ function base64UrlDecode(input: string): Uint8Array {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
-}
-
-async function generateTestKeyPair(): Promise<{
-  publicKey: CryptoKey;
-  privateKeyPem: string;
-}> {
-  const pair = await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
-    true,
-    ["sign", "verify"],
-  );
-  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
-  let bin = "";
-  for (let i = 0; i < pkcs8.length; i++) bin += String.fromCharCode(pkcs8[i]);
-  const b64 = btoa(bin);
-  const lines = b64.match(/.{1,64}/g)?.join("\n") ?? b64;
-  return {
-    publicKey: pair.publicKey,
-    privateKeyPem: `-----BEGIN PRIVATE KEY-----\n${lines}\n-----END PRIVATE KEY-----`,
-  };
 }
 
 Deno.test("createAppleClientSecret signs a verifiable ES256 JWT (including single-line \\n PEM)", async () => {
@@ -76,7 +57,7 @@ Deno.test("revokeAppleAuthorizationCode exchanges code and revokes refresh_token
     calls.push({ url, body });
     if (url.endsWith("/auth/token")) {
       return new Response(
-        JSON.stringify({ refresh_token: "rt_apple_123", access_token: "at_apple_456" }),
+        JSON.stringify({ id_token: exchangeIdToken(), refresh_token: "rt_apple_123", access_token: "at_apple_456" }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
@@ -88,6 +69,7 @@ Deno.test("revokeAppleAuthorizationCode exchanges code and revokes refresh_token
 
   await revokeAppleAuthorizationCode({
     authorizationCode: "auth_code_xyz",
+    linkedSubjects: ["linked-sub"],
     config: {
       teamId: "TEAM123456",
       keyId: "KEY1234567",
@@ -119,11 +101,12 @@ Deno.test("revokeAppleAuthorizationCode falls back to access_token and fails clo
   let revokeHint = "";
   await revokeAppleAuthorizationCode({
     authorizationCode: "code_1",
+    linkedSubjects: ["linked-sub"],
     config,
     fetcher: async (input, init) => {
       const url = String(input);
       if (url.endsWith("/auth/token")) {
-        return new Response(JSON.stringify({ access_token: "at_only" }), { status: 200 });
+        return new Response(JSON.stringify({ id_token: exchangeIdToken(), access_token: "at_only" }), { status: 200 });
       }
       revokeHint = new URLSearchParams(String(init?.body ?? "")).get("token_type_hint") ?? "";
       return new Response("", { status: 200 });
@@ -135,6 +118,7 @@ Deno.test("revokeAppleAuthorizationCode falls back to access_token and fails clo
   try {
     await revokeAppleAuthorizationCode({
       authorizationCode: "bad_code",
+      linkedSubjects: ["linked-sub"],
       config,
       fetcher: async () => new Response("invalid_grant", { status: 400 }),
     });

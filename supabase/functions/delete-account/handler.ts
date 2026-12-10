@@ -1,6 +1,7 @@
 import { requireUser, serviceClient } from "../_shared/supabase.ts";
 import { ERRORS, errorResponse } from "../_shared/errors.ts";
 import {
+  AppleIdentityError,
   readAppleRevokeConfig,
   revokeAppleAuthorizationCode,
   type AppleRevokeConfig,
@@ -8,7 +9,7 @@ import {
 
 export interface DeleteAccountUser {
   id: string;
-  identities?: { provider?: string }[] | null;
+  identities?: { provider?: string; identity_data?: { sub?: unknown } | null; id?: string }[] | null;
   app_metadata?: { provider?: unknown; providers?: unknown } | null;
 }
 
@@ -41,18 +42,17 @@ async function readAppleAuthorizationCode(req: Request): Promise<string | null> 
 export interface DeleteAccountDeps {
   authenticate: (req: Request) => Promise<DeleteAccountUser>;
   getAppleConfig: () => AppleRevokeConfig | null;
-  revokeApple: (code: string, config: AppleRevokeConfig) => Promise<void>;
+  revokeApple: typeof revokeAppleAuthorizationCode;
   deleteUser: (userId: string) => Promise<{ error: { message: string } | null }>;
 }
 
 const defaultDeps: DeleteAccountDeps = {
   authenticate: async (req) => {
     const { user } = await requireUser(req);
-    return user as DeleteAccountUser;
+    return user;
   },
   getAppleConfig: () => readAppleRevokeConfig(),
-  revokeApple: (authorizationCode, config) =>
-    revokeAppleAuthorizationCode({ authorizationCode, config }),
+  revokeApple: revokeAppleAuthorizationCode,
   deleteUser: async (userId) => {
     const admin = serviceClient();
     const { error } = await admin.auth.admin.deleteUser(userId);
@@ -93,9 +93,21 @@ export async function handleDeleteAccount(
         400,
       );
     }
+    const linkedSubjects = (user.identities ?? [])
+      .filter((identity) => identity.provider === "apple")
+      .map((identity) => identity.identity_data?.sub ?? identity.id)
+      .filter((sub): sub is string => typeof sub === "string" && sub.trim().length > 0);
+    if (linkedSubjects.length === 0) {
+      return errorResponse("apple_identity_unavailable", "Could not verify the linked Apple account.", 403);
+    }
     try {
-      await deps.revokeApple(authCode, appleConfig);
+      await deps.revokeApple({ authorizationCode: authCode, config: appleConfig, linkedSubjects });
     } catch (err) {
+      if (err instanceof AppleIdentityError) {
+        return err.code === "apple_identity_mismatch"
+          ? errorResponse(err.code, "Confirm with the Apple account linked to Qook.", 403)
+          : errorResponse(err.code, "Could not verify your Apple sign-in. Try again.", 400);
+      }
       console.error("delete-account apple revoke error", String(err));
       return errorResponse(
         ERRORS.GENERATION_FAILED,
