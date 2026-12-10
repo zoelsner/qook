@@ -189,7 +189,13 @@ export function GenerationLoadingScreen() {
           <View style={{ height: spacing.lg }} />
           <PolishedButton label="Try again" tone="rust" onPress={retry} />
           <View style={{ height: spacing.sm }} />
-          <PolishedButton label="Back" tone="ghost" onPress={() => router.replace('/(eat)/energy')} />
+          <PolishedButton
+            label="Back"
+            tone="ghost"
+            onPress={() =>
+              router.replace(mode === 'week' ? '/(eat)/context' : '/(eat)/energy')
+            }
+          />
         </View>
       </ScreenShell>
     );
