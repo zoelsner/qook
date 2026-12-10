@@ -9,7 +9,7 @@ import { BrushstrokeUnderline } from '../../components/BrushstrokeUnderline';
 import { BodyText, DisplayText, Mono } from '../../components/Text';
 import { palette, spacing, typeScale } from '../../design';
 import { useHaptics } from '../../hooks/useHaptics';
-import { StorageKeys, writeString } from '../../lib/storage';
+import { completeSignIn } from '../../services/completeSignIn';
 import { signInWithApple } from '../../services/supabase';
 
 const HORIZONTAL_PADDING = 32;
@@ -30,7 +30,7 @@ export function SignInScreen() {
         setBusy(false);
         return;
       }
-      await writeString(StorageKeys.authMode, 'apple');
+      await completeSignIn('apple');
       queryClient.clear();
       router.replace('/(tabs)/tonight');
     } catch (e) {

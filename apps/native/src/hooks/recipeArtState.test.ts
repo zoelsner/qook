@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
-  _resetRequestedArtIds,
+  clearRequestedArtIds,
   hasRequestedRecipeArt,
   isRecipeArtMissing,
   markRecipeArtRequested,
@@ -8,7 +8,7 @@ import {
   unmarkRecipeArtRequested,
 } from './recipeArtState';
 
-afterEach(() => _resetRequestedArtIds());
+afterEach(() => clearRequestedArtIds());
 
 describe('recipe art poll state (spotlight-first)', () => {
   test('polls a pending row ONLY after this client requested it', () => {

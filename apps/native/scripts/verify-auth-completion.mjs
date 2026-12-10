@@ -1,22 +1,18 @@
-// Run separately: bun scripts/verify-auth-completion.mjs
+// Run separately: node scripts/verify-auth-completion.mjs
 // Actual service functions/callback, transpiled without loading native modules.
+import { compile, screenCallback } from "./native-verification.mjs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const source = await readFile(root + "src/services/supabase.ts", "utf8");
-const ui = await readFile(
-  root + "src/features/auth/EmailAuthScreen.tsx",
-  "utf8",
-);
-const transpiler = new Bun.Transpiler({ loader: "ts" });
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 function service(name, end) {
   const part = source.slice(
     source.indexOf("export async function " + name),
     source.indexOf(end),
   );
-  return transpiler.transformSync(part.replace("export ", ""));
+  return compile(part.replace("export ", ""));
 }
 const signup = service(
   "signUpWithEmail",
@@ -133,64 +129,36 @@ for (const code of [
   }
   console.log("PASS: Apple " + (code ?? "linked in place"));
 }
-const start =
-  ui.indexOf("  const submit = async () => {") +
-  "  const submit = async () => {".length;
-const end = ui.indexOf("\n  };", start);
-const body = ui.slice(start, end);
-const keys = [
-  "busy",
-  "email",
-  "password",
-  "EMAIL_RE",
-  "MIN_PASSWORD",
-  "press",
-  "setError",
-  "setBusy",
-  "mode",
-  "signUpWithEmail",
-  "signInWithEmail",
-  "writeString",
-  "StorageKeys",
-  "queryClient",
-  "router",
-  "__DEV__",
-  "authErrorMessage",
-  "setMode",
-];
+const submit = screenCallback(root + "src/features/auth/EmailAuthScreen.tsx", "submit");
 for (const result of ["confirmation_required", "ok"]) {
-  const state = { busy: false, error: null, mode: "signup", calls: [] };
-  const values = [
-    false,
-    "fixture@example.invalid",
-    "password123",
-    /^\S+@\S+\.\S+$/,
-    8,
-    () => {},
-    (v) => (state.error = v),
-    (v) => (state.busy = v),
-    "signup",
-    async () => result,
-    async () => {
-      throw Error("unexpected signin");
-    },
-    async () => state.calls.push("flag"),
-    { authMode: "flag" },
-    { clear: () => state.calls.push("clear") },
-    { replace: () => state.calls.push("navigate") },
-    false,
-    () => "",
-    (v) => (state.mode = v),
-  ];
-  await new AsyncFunction(...keys, body)(...values);
+  const state = { busy: false, error: null, notice: null, mode: "signup", calls: [] };
+  await submit({
+    busy: false,
+    email: "fixture@example.invalid",
+    password: "password123",
+    EMAIL_RE: /^\S+@\S+\.\S+$/,
+    MIN_PASSWORD: 8,
+    press() {},
+    setError: (v) => (state.error = v),
+    setNotice: (v) => (state.notice = v),
+    setBusy: (v) => (state.busy = v),
+    setMode: (v) => (state.mode = v),
+    mode: "signup",
+    signUpWithEmail: async () => result,
+    signInWithEmail: () => assert.fail("unexpected sign-in"),
+    completeSignIn: async (mode) => state.calls.push(mode),
+    queryClient: { clear: () => state.calls.push("clear") },
+    router: { replace: () => state.calls.push("navigate") },
+    __DEV__: false,
+    authErrorMessage: (error) => { throw error; },
+  })();
   if (result === "confirmation_required") {
     assert.deepEqual(state.calls, []);
     assert.equal(state.busy, false);
     assert.equal(state.mode, "signin");
-    assert.match(state.error, /Check your email/);
-  } else assert.deepEqual(state.calls, ["flag", "clear", "navigate"]);
+    assert.equal(state.error, null);
+    assert.match(state.notice, /Check your email/);
+  } else assert.deepEqual(state.calls, ["email", "clear", "navigate"]);
   console.log("PASS: email submit " + result);
 }
-console.log(
-  "12 offline cases passed; no real auth/network/storage operations.",
-);
+console.log("12 offline auth scenarios passed.");

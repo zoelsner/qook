@@ -17,7 +17,7 @@ import { ScreenShell } from '../../components/ScreenShell';
 import { BodyText, DisplayText, Mono } from '../../components/Text';
 import { fontFamily, palette, spacing } from '../../design';
 import { useHaptics } from '../../hooks/useHaptics';
-import { StorageKeys, writeString } from '../../lib/storage';
+import { completeSignIn } from '../../services/completeSignIn';
 import { signInWithEmail, signUpWithEmail } from '../../services/supabase';
 import { authErrorMessage } from './authErrorMessage';
 
@@ -74,7 +74,7 @@ export function EmailAuthScreen() {
       } else {
         await signInWithEmail(trimmed, password);
       }
-      await writeString(StorageKeys.authMode, 'email');
+      await completeSignIn('email');
       queryClient.clear();
       router.replace('/(tabs)/tonight');
     } catch (e) {

@@ -77,7 +77,6 @@ async function makeNonce(): Promise<{ raw: string; hashed: string }> {
  *
  * Existing-identity conflicts fall back to the Apple-owned account. Other
  * errors keep the guest session intact and let the caller offer a retry.
- * Local saved meals and preferences remain on this device in either case.
  */
 export async function signInWithApple(): Promise<AppleSignInResult> {
   const { raw, hashed } = await makeNonce();

@@ -31,6 +31,22 @@ describe('shared recipe completion', () => {
     expect(c.get('p').recipe?.id).toBe(full.id);
     expect(listeners).toBe(1);
   });
+  test('a completion still in flight at sign-out cannot update the new account', async () => {
+    let finish!: (value: { recipeId: string }) => void;
+    let adopted = false;
+    const coordinator = createCompletionCoordinator({
+      fill: () => new Promise(resolve => { finish = resolve; }),
+      fetch: async () => full,
+      adopt: () => { adopted = true; },
+    });
+    const previous = coordinator.complete(proposal);
+    await Promise.resolve();
+    coordinator.clear();
+    finish({ recipeId: full.id });
+    expect(await previous.then(() => true, () => false)).toBe(false);
+    expect(adopted).toBe(false);
+    expect(coordinator.get(proposal.id).status).toBe('idle');
+  });
   test('network failure remains visible; explicit retry uses original brief and adopts once', async () => {
     let calls = 0, adopted = 0;
     const c = createCompletionCoordinator({ fill: async r => { expect(r.generationSessionId).toBe('saved-brief'); if (++calls === 1) throw new Error('Check your connection'); return { recipeId: full.id }; }, fetch: async () => full, adopt: () => adopted++ });

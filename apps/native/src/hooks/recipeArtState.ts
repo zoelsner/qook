@@ -28,8 +28,7 @@ export function hasRequestedRecipeArt(id: string): boolean {
   return requestedArtIds.has(id);
 }
 
-// TEST-ONLY: reset the module set between bun test cases.
-export function _resetRequestedArtIds(): void {
+export function clearRequestedArtIds(): void {
   requestedArtIds.clear();
 }
 

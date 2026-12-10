@@ -5,6 +5,7 @@ import { palette } from '../src/design';
 import { BodyText, DisplayText } from '../src/components/Text';
 import { PolishedButton } from '../src/components/PolishedButton';
 import { readFlag, readString, StorageKeys } from '../src/lib/storage';
+import { localAccount } from '../src/services/localAccount';
 import { supabase } from '../src/services/supabase';
 import { loadStartupGate, type StartupGate } from '../src/features/auth/startupGate';
 
@@ -26,6 +27,8 @@ export default function Index() {
       ]);
       if (sessionResult.error) throw sessionResult.error;
       const session = sessionResult.data.session;
+      const entry = !session && !onboardingShown ? 'onboarding' : 'restore';
+      await localAccount.prepare(session?.user.id ?? null, entry);
       return {
         onboardingShown,
         authMode,

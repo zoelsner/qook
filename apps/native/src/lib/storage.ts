@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const StorageKeys = {
   onboardingShown: 'qook.onboarding.shown',
+  localOwner: 'qook.auth.localOwner',
   authMode: 'qook.auth.mode',
 } as const;
 

@@ -24,6 +24,7 @@ import { useHaptics } from '../../hooks/useHaptics';
 import { useGenerationSession } from '../../stores/generationSession';
 import { useWeekPlan, activePickFor } from '../../stores/weekPlan';
 import { focusedRecipe, isExhausted, swipeSummary, sessionExcludeTitles } from './deckState';
+import { localAccount } from '../../services/localAccount';
 import { retryOnce, shouldPrefetchNextHand } from './handPrefetch';
 import { buildRedealContext } from './redealContext';
 import { unfilledResetNights } from './weekReset';
@@ -188,7 +189,9 @@ export function DeckScreen() {
         // ref stays true until BOTH attempts settle (a recursive call would
         // let the finally below clear the ref while the retry is still
         // pending, opening a duplicate-call window mid-flight).
-        stageNextHand(await retryOnce(() => api.generateProposals(tier, redealContext)));
+        const signal = localAccount.signal;
+        const hand = await retryOnce(() => api.generateProposals(tier, redealContext, undefined, signal));
+        if (!signal.aborted) stageNextHand(hand);
       } catch {
         setPrefetchFailed(true);
       } finally {

@@ -13,6 +13,7 @@ import { mockRecipes } from './fixtures/recipes';
 import { mockDeck } from './fixtures/decks';
 import { mockGroceries } from './fixtures/groceries';
 import { markRecipeArtRequested, unmarkRecipeArtRequested } from '../hooks/recipeArtState';
+import { localAccount } from './localAccount';
 import { syncUserPreferences } from './userPreferences';
 import { FunctionCallError, ownFunctionMessage, readFunctionError, shouldRetryFunctionError } from './functionError';
 
@@ -254,13 +255,20 @@ export async function requestRecipeImage(recipeId: string): Promise<void> {
 export async function generateProposals(
   tier: EnergyTier,
   context?: string,
-  energyMix?: string
+  energyMix?: string,
+  signal = localAccount.signal,
 ): Promise<Recipe[]> {
+  const checkAccount = () => {
+    if (signal.aborted) throw new FunctionCallError('sign_in_required', { code: 'sign_in_required' });
+  };
+  checkAccount();
   if (mode === 'mock') {
     await lag(1200);
+    checkAccount();
     return pickForTier(tier, 5);
   }
   await syncUserPreferences();
+  checkAccount();
   const body = {
     tier,
     context: context?.trim() || undefined,
@@ -271,13 +279,15 @@ export async function generateProposals(
   // transient hop still lands as a non-2xx — and a plain retry nearly always
   // deals (2026-07-28 TestFlight 422). Failed hands don't count against quota.
   // Auth and rate-limit rejections skip the re-ask (see shouldRetryFunctionError).
-  let { data, error } = await supabase.functions.invoke('generate-proposals', { body });
+  let { data, error } = await supabase.functions.invoke('generate-proposals', { body, signal });
   let details = error ? await readFunctionError(error) : {};
   if (error && details.code !== 'sign_in_required' && shouldRetryFunctionError(details)) {
     await lag(1000);
-    ({ data, error } = await supabase.functions.invoke('generate-proposals', { body }));
+    checkAccount();
+    ({ data, error } = await supabase.functions.invoke('generate-proposals', { body, signal }));
     details = error ? await readFunctionError(error) : {};
   }
+  checkAccount();
   if (error) {
     // The server rejects anonymous sessions on paid routes with code sign_in_required.
     if (details.code === 'sign_in_required') throw new FunctionCallError('sign_in_required', details);
@@ -309,12 +319,15 @@ export async function fillRecipe(
   context?: string,
   generationSessionId?: string
 ): Promise<{ recipeId: string; status: string }> {
+  const signal = localAccount.signal;
   if (mode === 'mock') {
     await lag(200);
     return { recipeId, status: 'full' };
   }
   return fillUntilSettled(async () => {
+    if (signal.aborted) throw new Error('Account changed');
     const { data, error } = await supabase.functions.invoke('fill-recipe', {
+      signal,
       body: { recipeId, generationSessionId, context: context?.trim() || undefined },
     });
     if (error) {
