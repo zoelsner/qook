@@ -7,20 +7,17 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { queryClient } from '../src/lib/queryClient';
 import { QueryClientProvider } from '@tanstack/react-query';
-import {
-  useFonts as useFrauncesFonts,
-  Fraunces_700Bold,
-  Fraunces_500Medium_Italic,
-} from '@expo-google-fonts/fraunces';
-import {
-  DMSans_400Regular,
-  DMSans_500Medium,
-  DMSans_600SemiBold,
-} from '@expo-google-fonts/dm-sans';
-import {
-  JetBrainsMono_400Regular,
-  JetBrainsMono_700Bold,
-} from '@expo-google-fonts/jetbrains-mono';
+// Per-weight subpaths, never the package roots: each root index.js requires
+// every weight's .ttf (52 files across the three families), and Metro bundles
+// every required asset whether or not it is loaded.
+import { useFonts as useFrauncesFonts } from '@expo-google-fonts/fraunces/useFonts';
+import { Fraunces_700Bold } from '@expo-google-fonts/fraunces/700Bold';
+import { Fraunces_500Medium_Italic } from '@expo-google-fonts/fraunces/500Medium_Italic';
+import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
+import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
+import { DMSans_600SemiBold } from '@expo-google-fonts/dm-sans/600SemiBold';
+import { JetBrainsMono_400Regular } from '@expo-google-fonts/jetbrains-mono/400Regular';
+import { JetBrainsMono_700Bold } from '@expo-google-fonts/jetbrains-mono/700Bold';
 import { palette } from '../src/design';
 
 SplashScreen.preventAutoHideAsync();

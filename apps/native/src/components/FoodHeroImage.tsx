@@ -16,6 +16,9 @@ export interface FoodHeroImageProps {
   height?: number;
   cornerRadius?: number;
   style?: StyleProp<ImageStyle>;
+  // Fires when the image fails to load (e.g. a remote watercolor on flaky cell
+  // service), so the caller can swap in its own monogram fallback.
+  onError?: () => void;
 }
 
 export function FoodHeroImage({
@@ -26,6 +29,7 @@ export function FoodHeroImage({
   height,
   cornerRadius = radius.card,
   style,
+  onError,
 }: FoodHeroImageProps) {
   const source: ImageSource | undefined = remoteUrl
     ? { uri: remoteUrl }
@@ -41,6 +45,7 @@ export function FoodHeroImage({
       contentFit="cover"
       transition={200}
       cachePolicy="memory-disk"
+      onError={onError}
       style={[
         styles.base,
         { width, height, borderRadius: cornerRadius },

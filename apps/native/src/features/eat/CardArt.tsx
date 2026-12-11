@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Recipe } from '@qook/shared';
 
@@ -20,9 +20,12 @@ const SQUARE_HEIGHT = 300;
 export function CardArt({ recipe }: { recipe: Recipe }) {
   // Poll so the letter monogram upgrades to painted art in place as it lands.
   const art = useRecipeArt(recipe, { poll: true });
+  // Remember which URL failed (not a flag) so a new URL gets a fresh try.
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const remoteUrl = art?.heroImageUrl === failedUrl ? undefined : art?.heroImageUrl;
   const status = art?.imageStatus ?? recipe.imageStatus;
   const localKey = art?.localImageKey as SeedMealKey | undefined;
-  const hasArt = !!art?.heroImageUrl || !!localKey;
+  const hasArt = !!remoteUrl || !!localKey;
   const painting = !hasArt && (status === 'pending' || status === 'generating');
   const letter = (recipe.title?.trim().charAt(0) || '·').toUpperCase();
 
@@ -32,7 +35,7 @@ export function CardArt({ recipe }: { recipe: Recipe }) {
         <Vignette
           size={CIRCLE_DIAMETER}
           localKey={localKey}
-          remoteUrl={art?.heroImageUrl}
+          remoteUrl={remoteUrl}
           blurhash={art?.blurhash}
           imageStatus={status}
           title={recipe.title}
@@ -47,11 +50,12 @@ export function CardArt({ recipe }: { recipe: Recipe }) {
       {hasArt ? (
         <FoodHeroImage
           localKey={localKey}
-          remoteUrl={art?.heroImageUrl}
+          remoteUrl={remoteUrl}
           blurhash={art?.blurhash}
           height={SQUARE_HEIGHT}
           cornerRadius={radius.sheet}
           style={styles.square}
+          onError={() => setFailedUrl(remoteUrl)}
         />
       ) : (
         <View
