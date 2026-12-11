@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, type ViewStyle, type StyleProp } from 'react-native';
 import type { ImageStatus } from '@qook/shared';
 import { FoodHeroImage } from './FoodHeroImage';
@@ -34,7 +34,14 @@ export function Vignette({
   zoom = 1,
   style,
 }: VignetteProps) {
-  const hasArt = !!remoteUrl || !!localKey;
+  // Remember which URL failed, resetting whenever remoteUrl changes so an
+  // A → B → A round trip gets a fresh load attempt.
+  const [failedUrl, setFailedUrl] = useState<string>();
+  useEffect(() => {
+    setFailedUrl(undefined);
+  }, [remoteUrl]);
+  const liveUrl = remoteUrl === failedUrl ? undefined : remoteUrl;
+  const hasArt = !!liveUrl || !!localKey;
   const showLetter = !hasArt || imageStatus === 'failed';
   const radius = size / 2;
 
@@ -68,11 +75,12 @@ export function Vignette({
     >
       <FoodHeroImage
         localKey={localKey}
-        remoteUrl={remoteUrl}
+        remoteUrl={liveUrl}
         blurhash={blurhash}
         width={artSize}
         height={artSize}
         cornerRadius={artSize / 2}
+        onError={() => setFailedUrl(liveUrl)}
       />
     </View>
   );
