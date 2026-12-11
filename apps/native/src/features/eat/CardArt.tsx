@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Recipe } from '@qook/shared';
 
@@ -20,9 +20,14 @@ const SQUARE_HEIGHT = 300;
 export function CardArt({ recipe }: { recipe: Recipe }) {
   // Poll so the letter monogram upgrades to painted art in place as it lands.
   const art = useRecipeArt(recipe, { poll: true });
-  // Remember which URL failed (not a flag) so a new URL gets a fresh try.
+  // Remember which URL failed, resetting whenever heroImageUrl changes so an
+  // A → B → A round trip gets a fresh load attempt.
   const [failedUrl, setFailedUrl] = useState<string>();
-  const remoteUrl = art?.heroImageUrl === failedUrl ? undefined : art?.heroImageUrl;
+  const heroImageUrl = art?.heroImageUrl;
+  useEffect(() => {
+    setFailedUrl(undefined);
+  }, [heroImageUrl]);
+  const remoteUrl = heroImageUrl === failedUrl ? undefined : heroImageUrl;
   const status = art?.imageStatus ?? recipe.imageStatus;
   const localKey = art?.localImageKey as SeedMealKey | undefined;
   const hasArt = !!remoteUrl || !!localKey;

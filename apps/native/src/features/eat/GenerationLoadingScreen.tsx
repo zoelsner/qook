@@ -29,27 +29,31 @@ const PREFETCH_AT_DEAL = 3;
 // app/(eat)/deck.tsx exists on disk, but the generated router.d.ts predates it.
 const DECK_ROUTE = '/(eat)/deck' as Href;
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const scheduleTimer = (ms: number, cb: () => void) => {
+  const timer = setTimeout(cb, ms);
+  return () => clearTimeout(timer);
+};
 
 // Reveal gate: proposal text is already resolved; wait for card-1 art up to a
 // timeout, then reveal (art timeout → deck shows the monogram anyway). Once art
-// lands, the row is primed into the query cache and its bytes into expo-image's
-// cache, so card 1 paints on its first frame (the dealing animation covers it).
+// lands, its bytes are prefetched into expo-image's cache; query-cache priming
+// happens in applyFirstArt only after staleness/cancellation guards pass.
 const firstArt = (id: string) =>
   waitForFirstArt<Recipe>(id, {
     getRecipe: api.getRecipeById,
-    prime: (key, r) => queryClient.setQueryData(['recipe', key], r),
     prefetch: (url) => ExpoImage.prefetch(url, { cachePolicy: 'memory-disk' }),
-    sleep,
+    schedule: scheduleTimer,
     now: Date.now,
     timeoutMs: FIRST_ART_TIMEOUT_MS,
     pollMs: POLL_INTERVAL_MS,
   });
 
-// Patch the dealt snapshot by id (never re-run setProposals: initDeck would drop
-// an encore attached meanwhile). With art on the snapshot, card 1's useRecipeArt
-// is disabled on mount, so there is no second fetch.
+// Prime the shared recipe cache and patch the dealt snapshot by id (never
+// re-run setProposals: initDeck would drop an encore attached meanwhile). Only
+// called after run/cancellation guards pass so a cancelled deal never writes
+// stale data to the shared cache.
 function applyFirstArt(id: string, art: Recipe) {
+  queryClient.setQueryData(['recipe', id], art);
   const s = useGenerationSession.getState();
   const current = s.deck?.proposals.find((p) => p.id === id);
   if (current) s.reconcileKept(id, withFirstArt(current, art));
