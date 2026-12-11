@@ -82,6 +82,10 @@ export async function waitForFirstArt<T extends ArtFields>(
     if (readResult === TIMEOUT) return null;
 
     const r = readResult;
+    if (r && r.imageStatus === 'failed') {
+      return r;
+    }
+
     if (r && hasFirstArt(r)) {
       const remainingForPrefetch = deadline - deps.now();
       if (r.heroImageUrl && remainingForPrefetch > 0) {
@@ -91,10 +95,6 @@ export async function waitForFirstArt<T extends ArtFields>(
           deps.schedule,
         );
       }
-      return r;
-    }
-
-    if (r && r.imageStatus === 'failed') {
       return r;
     }
 

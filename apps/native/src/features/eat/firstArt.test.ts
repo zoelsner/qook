@@ -89,7 +89,7 @@ describe('waitForFirstArt', () => {
     expect(h.calls.activeTimers).toBe(0);
   });
 
-  test('exits immediately on terminal image failure without polling to timeout', async () => {
+  test('exits immediately on terminal image failure without polling or prefetching', async () => {
     const failed: Row = { id: 'r1', title: 'Soup', imageStatus: 'failed' };
     const h = harness([pending, failed], async () => true);
     expect(await waitForFirstArt('r1', h.deps)).toEqual(failed);
@@ -97,6 +97,14 @@ describe('waitForFirstArt', () => {
     expect(h.calls.prefetched).toEqual([]);
     expect(h.now()).toBe(1200);
     expect(h.calls.activeTimers).toBe(0);
+
+    const failedWithUrl: Row = { id: 'r1', title: 'Soup', imageStatus: 'failed', heroImageUrl: URL };
+    const h2 = harness([failedWithUrl], () => new Promise(() => {}));
+    expect(await waitForFirstArt('r1', h2.deps)).toEqual(failedWithUrl);
+    expect(h2.calls.fetched).toBe(1);
+    expect(h2.calls.prefetched).toEqual([]);
+    expect(h2.now()).toBe(0);
+    expect(h2.calls.activeTimers).toBe(0);
   });
 
   test('a failed or rejected prefetch still reveals with the row', async () => {
