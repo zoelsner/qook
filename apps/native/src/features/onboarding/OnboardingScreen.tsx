@@ -7,6 +7,7 @@ import { BodyText, DisplayText, Mono } from '../../components/Text';
 import { StepDots } from '../../components/StepDots';
 import { PolishedButton } from '../../components/PolishedButton';
 import { ScreenShell } from '../../components/ScreenShell';
+import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
 import { EnergyChip } from '../../components/EnergyChip';
 import { Vignette } from '../../components/Vignette';
 import { ArrowRight } from 'lucide-react-native';
@@ -193,6 +194,10 @@ export function OnboardingScreen() {
     );
   };
 
+  const metrics = useLayoutMetrics();
+  const narrowColumn = metrics.isNarrowColumn;
+  const tasteColumns = metrics.innerWidth >= 540 ? 4 : 2;
+
   const handleHouseholdFinish = () => {
     press();
     if (selectedServings != null) setServings(selectedServings);
@@ -201,7 +206,7 @@ export function OnboardingScreen() {
   };
 
   return (
-    <ScreenShell horizontalPadding={32}>
+    <ScreenShell horizontalPadding={narrowColumn ? 20 : 32}>
       <Masthead onSkip={handleSkipAll} />
       <View style={{ height: spacing.md }} />
       <StepDots total={3} current={step} />
@@ -211,6 +216,7 @@ export function OnboardingScreen() {
         <WelcomeStep onNext={handleWelcomeNext} onTrySample={handleSkipAll} />
       ) : step === 1 ? (
         <TasteStep
+          columns={tasteColumns}
           selectedKeys={selectedDishKeys}
           onToggle={toggleDish}
           onContinue={handleTasteContinue}
@@ -303,11 +309,13 @@ function WelcomeStep({
 }
 
 function TasteStep({
+  columns,
   selectedKeys,
   onToggle,
   onContinue,
   onSkip,
 }: {
+  columns: 2 | 4;
   selectedKeys: SeedMealKey[];
   onToggle: (key: SeedMealKey) => void;
   onContinue: () => void;
@@ -340,7 +348,11 @@ function TasteStep({
               accessibilityRole="button"
               accessibilityState={{ selected }}
               accessibilityLabel={`${dish.title}${selected ? ', selected' : ''}`}
-              style={[styles.tile, selected ? styles.tileSelected : null]}
+              style={[
+                styles.tile,
+                columns === 4 ? styles.tileQuarter : null,
+                selected ? styles.tileSelected : null,
+              ]}
             >
               <View style={styles.tileVignetteWrap}>
                 <Vignette
@@ -523,6 +535,10 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: 18,
     marginBottom: spacing.md,
+  },
+  // Unfolded Duo: all eight dishes in one 4 × 2 spread.
+  tileQuarter: {
+    width: '23.5%',
   },
   tileSelected: {
     backgroundColor: palette.well,

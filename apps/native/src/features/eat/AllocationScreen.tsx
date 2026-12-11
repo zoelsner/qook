@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { EnergyTier, Recipe } from '@qook/shared';
 
@@ -192,7 +192,8 @@ export function AllocationScreen() {
   if (nothingToPlace) return null;
 
   return (
-    <ScreenShell horizontalPadding={24}>
+    // ScreenShell is the single scroll owner — no nested vertical list.
+    <ScreenShell horizontalPadding={24} maxWidth="prose">
       <View style={{ height: spacing.md }} />
       <Mono size={10} bold color={palette.accentDeep}>
         place your keeps
@@ -208,7 +209,7 @@ export function AllocationScreen() {
 
       <View style={{ height: spacing.lg }} />
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <View>
         {kept.map((r, i) => {
           const dayStates = days.map((d) => {
             const budget = d.tier ? TIER_MAX_MINUTES[d.tier] : null;
@@ -230,7 +231,7 @@ export function AllocationScreen() {
           );
         })}
         <View style={{ height: spacing.lg }} />
-      </ScrollView>
+      </View>
 
       <PolishedButton label="Done" tone="forest" disabled={finishing} onPress={() => void finish()} />
       <View style={{ height: spacing.sm }} />

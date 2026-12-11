@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   interpolate,
   useAnimatedStyle,
@@ -10,6 +10,7 @@ import { GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Path } from 'react-native-svg';
 import { useRouter, type Href } from 'expo-router';
 import { Image as ExpoImage } from 'expo-image';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Recipe } from '@qook/shared';
 
 import { ScreenShell } from '../../components/ScreenShell';
@@ -21,6 +22,12 @@ import { IconPill } from '../../components/painted';
 import { X, Info } from 'lucide-react-native';
 import { palette, radius, spacing } from '../../design';
 import { useHaptics } from '../../hooks/useHaptics';
+import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
+import {
+  DECK_INLINE_ACTION_FLEX,
+  deckCardLayout,
+  type DeckCardLayout,
+} from '../../design/screenLayouts';
 import { useGenerationSession } from '../../stores/generationSession';
 import { useWeekPlan, activePickFor } from '../../stores/weekPlan';
 import { focusedRecipe, isExhausted, swipeSummary, sessionExcludeTitles } from './deckState';
@@ -53,9 +60,14 @@ function deriveCardBack(recipe: Recipe): {
   microcopy: string;
 } {
   if (recipe.proposalIngredients?.length || recipe.proposalSteps?.length) {
+    // Same caps as the full-recipe path — the back face is bounded by the
+    // front's height, which shrinks on short / closed-Duo layouts.
     return {
-      ingredients: recipe.proposalIngredients ?? [],
-      plan: recipe.proposalSteps ?? [],
+      ingredients: (recipe.proposalIngredients ?? []).slice(0, MAX_BACK_INGREDIENTS),
+      plan: (recipe.proposalSteps ?? [])
+        .map((line) => truncateLine(line))
+        .filter(Boolean)
+        .slice(0, MAX_BACK_PLAN_LINES),
       microcopy: 'FULL RECIPE IS WRITTEN WHEN YOU PICK IT',
     };
   }
@@ -107,6 +119,22 @@ export function DeckScreen() {
   const toggleSavedRecipe = useWeekPlan((s) => s.toggleSavedRecipe);
   const appendRecipeAndSelect = useWeekPlan((s) => s.appendRecipeAndSelect);
   const [dealing, setDealing] = useState(false);
+  // Classify the deck's OWN surface: the modal sheet can be a ~440 pt
+  // half-pane (Duo partially open) or a ~652 pt page sheet (open landscape)
+  // inside a 951 pt window. The measured box is the ScrollView inside the
+  // shell's top/left/right SafeAreaView, so only the bottom inset still
+  // applies to it. Until it lays out, fall back to window + insets.
+  const safeInsets = useSafeAreaInsets();
+  const [surface, setSurface] = useState({ width: 0, height: 0 });
+  const measured = surface.width > 0 && surface.height > 0;
+  const cardLayout = deckCardLayout(
+    useLayoutMetrics({
+      gutter: 20,
+      containerWidth: surface.width,
+      containerHeight: surface.height,
+      insets: measured ? { top: 0, left: 0, right: 0, bottom: safeInsets.bottom } : undefined,
+    }),
+  );
 
   // Set when Cook this tonight clears tonight's session on the way out, so the
   // no-deck bounce below can't override that navigation.
@@ -343,7 +371,17 @@ export function DeckScreen() {
   const exhausted = isExhausted(deck);
 
   return (
-    <ScreenShell horizontalPadding={20}>
+    <ScreenShell
+      horizontalPadding={20}
+      scrollProps={{
+        onLayout: (e) => {
+          const { width, height } = e.nativeEvent.layout;
+          setSurface((prev) =>
+            prev.width === width && prev.height === height ? prev : { width, height },
+          );
+        },
+      }}
+    >
       <View style={styles.masthead}>
         <Mono size={10} bold color={palette.accentDeep}>
           your hand · {deck.position < deck.proposals.length ? deck.position + 1 : deck.proposals.length}/{deck.proposals.length}
@@ -355,83 +393,93 @@ export function DeckScreen() {
 
       <View style={{ height: spacing.md }} />
 
-      {dealing ? (
-        <View style={styles.emptyWell}>
-          <Mono size={10} bold color={palette.accentDeep}>
-            reshuffling…
-          </Mono>
-          <View style={{ height: spacing.sm }} />
-          <DisplayText size={24} color={palette.primary}>
-            Dealing a fresh hand
-          </DisplayText>
-        </View>
-      ) : exhausted ? (
-        <View style={styles.emptyWell}>
-          <Mono size={10} bold color={palette.accentDeep}>
-            {prefetchFailed ? "couldn't deal the next hand" : "that's the hand"}
-          </Mono>
-          <View style={{ height: spacing.sm }} />
-          <DisplayText size={26} color={palette.primary} style={{ textAlign: 'center' }}>
-            {prefetchFailed
-              ? 'Deal again?'
-              : keptCount > 0
-                ? keptCount === 1
-                  ? '1 dinner saved'
-                  : `${keptCount} dinners saved`
-                : 'Nothing grabbed you?'}
-          </DisplayText>
-          <View style={{ height: spacing.md }} />
+      {/* Always-mounted stage: pose changes only restyle it, so the DeckCard
+          below keeps its tree (and its flipped state) across rotate / fold. */}
+      <View
+        style={[
+          styles.stage,
+          cardLayout.maxWidth != null ? { maxWidth: cardLayout.maxWidth } : null,
+        ]}
+      >
+        {dealing ? (
+          <View style={styles.emptyWell}>
+            <Mono size={10} bold color={palette.accentDeep}>
+              reshuffling…
+            </Mono>
+            <View style={{ height: spacing.sm }} />
+            <DisplayText size={24} color={palette.primary}>
+              Dealing a fresh hand
+            </DisplayText>
+          </View>
+        ) : exhausted ? (
+          <View style={styles.emptyWell}>
+            <Mono size={10} bold color={palette.accentDeep}>
+              {prefetchFailed ? "couldn't deal the next hand" : "that's the hand"}
+            </Mono>
+            <View style={{ height: spacing.sm }} />
+            <DisplayText size={26} color={palette.primary} style={{ textAlign: 'center' }}>
+              {prefetchFailed
+                ? 'Deal again?'
+                : keptCount > 0
+                  ? keptCount === 1
+                    ? '1 dinner saved'
+                    : `${keptCount} dinners saved`
+                  : 'Nothing grabbed you?'}
+            </DisplayText>
+            <View style={{ height: spacing.md }} />
+            {keptCount > 0 ? (
+              <>
+                <ItalicText size={14} style={{ textAlign: 'center' }}>
+                  {keptCount === 1
+                    ? 'Ready to put it on your plan, or deal another hand?'
+                    : 'Ready to place them on your week, or deal another hand?'}
+                </ItalicText>
+                <View style={{ height: spacing.md }} />
+                <PolishedButton label="Continue to planning" tone="forest" onPress={goAllocateOrHome} />
+                <View style={{ height: spacing.sm }} />
+                <PolishedButton label="Deal a fresh hand" tone="cream" onPress={handleFreshHand} />
+              </>
+            ) : (
+              <PolishedButton label="Deal a fresh hand" tone="forest" onPress={handleFreshHand} />
+            )}
+          </View>
+        ) : focused ? (
+          <DeckCard
+            key={`${focused.id}-${deck.position}`}
+            recipe={focused}
+            isEncore={focused.id === deck.encoreId}
+            primaryCookTonight={mode === 'tonight'}
+            onKeep={handleKeep}
+            onPass={handlePass}
+            onCookTonight={handleCookTonight}
+            layout={cardLayout}
+          />
+        ) : null}
+
+        <View style={styles.footer}>
           {keptCount > 0 ? (
-            <>
-              <ItalicText size={14} style={{ textAlign: 'center' }}>
-                {keptCount === 1
-                  ? 'Ready to put it on your plan, or deal another hand?'
-                  : 'Ready to place them on your week, or deal another hand?'}
-              </ItalicText>
-              <View style={{ height: spacing.md }} />
-              <PolishedButton label="Continue to planning" tone="forest" onPress={goAllocateOrHome} />
-              <View style={{ height: spacing.sm }} />
-              <PolishedButton label="Deal a fresh hand" tone="cream" onPress={handleFreshHand} />
-            </>
+            <Pressable onPress={goAllocateOrHome} accessibilityRole="button" style={styles.keptTray}>
+              <View style={styles.keptStrip}>
+                {deck.kept.slice(0, 5).map((r) => (
+                  <Vignette
+                    key={r.id}
+                    size={34}
+                    localKey={r.localImageKey as SeedMealKey | undefined}
+                    remoteUrl={r.heroImageUrl}
+                    imageStatus={r.imageStatus}
+                    title={r.title}
+                    style={styles.keptChip}
+                  />
+                ))}
+              </View>
+              <Mono size={11} bold color={palette.accentDeep}>
+                {keptCount === 1 ? 'plan 1 saved →' : `plan ${keptCount} saved →`}
+              </Mono>
+            </Pressable>
           ) : (
-            <PolishedButton label="Deal a fresh hand" tone="forest" onPress={handleFreshHand} />
+            <View style={{ height: 34 }} />
           )}
         </View>
-      ) : focused ? (
-        <DeckCard
-          key={`${focused.id}-${deck.position}`}
-          recipe={focused}
-          isEncore={focused.id === deck.encoreId}
-          primaryCookTonight={mode === 'tonight'}
-          onKeep={handleKeep}
-          onPass={handlePass}
-          onCookTonight={handleCookTonight}
-        />
-      ) : null}
-
-      <View style={styles.footer}>
-        {keptCount > 0 ? (
-          <Pressable onPress={goAllocateOrHome} accessibilityRole="button" style={styles.keptTray}>
-            <View style={styles.keptStrip}>
-              {deck.kept.slice(0, 5).map((r) => (
-                <Vignette
-                  key={r.id}
-                  size={34}
-                  localKey={r.localImageKey as SeedMealKey | undefined}
-                  remoteUrl={r.heroImageUrl}
-                  imageStatus={r.imageStatus}
-                  title={r.title}
-                  style={styles.keptChip}
-                />
-              ))}
-            </View>
-            <Mono size={11} bold color={palette.accentDeep}>
-              {keptCount === 1 ? 'plan 1 saved →' : `plan ${keptCount} saved →`}
-            </Mono>
-          </Pressable>
-        ) : (
-          <View style={{ height: 34 }} />
-        )}
       </View>
     </ScreenShell>
   );
@@ -446,6 +494,7 @@ export function DeckCard({
   onKeep,
   onPass,
   onCookTonight,
+  layout = DEFAULT_CARD_LAYOUT,
 }: {
   recipe: Recipe;
   isEncore?: boolean;
@@ -456,11 +505,15 @@ export function DeckCard({
   onPass: () => void;
   // Omitted when there is no immediate cook/preview action.
   onCookTonight?: () => void;
+  layout?: DeckCardLayout;
 }) {
+  const [cardWidth, setCardWidth] = useState(0);
   const { pan, cardStyle, likeOverlayStyle, passOverlayStyle } = useSwipeGesture({
     onLike: onKeep,
     onPass,
+    cardWidth,
   });
+  const horizontal = layout.orientation === 'horizontal';
   const { tap } = useHaptics();
   const proteinG = recipe.nutritionalEstimate?.proteinG;
 
@@ -471,8 +524,8 @@ export function DeckCard({
   const [flipped, setFlipped] = useState(false);
   const toggleFlip = useCallback(() => {
     tap();
-    const next = flip.value === 0 ? 1 : 0;
-    flip.value = withTiming(next, { duration: FLIP_DURATION });
+    const next = flip.get() === 0 ? 1 : 0;
+    flip.set(withTiming(next, { duration: FLIP_DURATION }));
     setFlipped(next === 1);
   }, [tap, flip]);
 
@@ -502,7 +555,13 @@ export function DeckCard({
   const cardBack = deriveCardBack(recipe);
 
   return (
-    <View style={styles.cardArea}>
+    <View
+      style={styles.cardArea}
+      onLayout={(e) => {
+        const w = e.nativeEvent.layout.width;
+        setCardWidth((prev) => (prev === w ? prev : w));
+      }}
+    >
       <GestureDetector gesture={pan}>
         <Animated.View style={cardStyle}>
           <View style={styles.flipStack}>
@@ -510,20 +569,40 @@ export function DeckCard({
               style={[styles.flipFace, frontFaceStyle]}
               pointerEvents={flipped ? 'none' : 'auto'}
             >
-              <PaperCard padding={0} cornerRadius={radius.sheet}>
-                <CardArt recipe={recipe} />
-                <View style={styles.cardBody}>
+              <PaperCard
+                padding={0}
+                cornerRadius={radius.sheet}
+                style={horizontal ? [styles.cardSplit, { height: layout.cardHeight }] : null}
+              >
+                <View style={horizontal ? styles.splitArt : null}>
+                  <CardArt
+                    recipe={recipe}
+                    height={layout.artHeight}
+                    corners={horizontal ? 'left' : 'top'}
+                  />
+                </View>
+                <View style={[styles.cardBody, horizontal ? styles.splitBody : null]}>
                   <Mono size={10} bold color={isEncore ? palette.accent : palette.accentDeep}>
                     {isEncore ? 'from your kitchen' : recipe.cuisine.toLowerCase()}
                   </Mono>
                   <View style={{ height: 4 }} />
-                  <DisplayText size={26} color={palette.ink} numberOfLines={2} style={styles.cardTitle}>
+                  <DisplayText
+                    size={26}
+                    color={palette.ink}
+                    numberOfLines={layout.titleLines}
+                    style={styles.cardTitle}
+                  >
                     {recipe.title}
                   </DisplayText>
-                  {recipe.hook ? (
+                  {/* numberOfLines={0} means unlimited in RN — 0 hides it. */}
+                  {recipe.hook && layout.hookLines !== 0 ? (
                     <>
                       <View style={{ height: 4 }} />
-                      <ItalicText size={15} color={palette.textSecondary}>
+                      <ItalicText
+                        size={15}
+                        color={palette.textSecondary}
+                        numberOfLines={layout.hookLines}
+                      >
                         {recipe.hook}
                       </ItalicText>
                     </>
@@ -560,7 +639,13 @@ export function DeckCard({
                     back subtree collapsed to zero height and the flipped
                     card rendered blank. (Codex-diagnosed, 2026-07-13.) */}
                 <View style={styles.backCard}>
-                  <View style={styles.backBody}>
+                  {/* Scrolls inside the card bounds — a short art height
+                      (closed Duo, phone landscape) can't clip the plan. */}
+                  <ScrollView
+                    style={styles.backScroll}
+                    contentContainerStyle={styles.backBody}
+                    showsVerticalScrollIndicator={false}
+                  >
                     <Mono size={10} bold color={palette.accentDeep}>
                       {recipe.cuisine.toLowerCase()}
                     </Mono>
@@ -606,7 +691,7 @@ export function DeckCard({
                     <Mono size={10} color={palette.textTertiary} style={styles.backMicrocopy}>
                       {cardBack.microcopy}
                     </Mono>
-                  </View>
+                  </ScrollView>
                 </View>
               </Pressable>
             </Animated.View>
@@ -645,7 +730,31 @@ export function DeckCard({
 
       <SwipeHints />
 
-      {onCookTonight && primaryCookTonight ? (
+      {onCookTonight && layout.inlineActions ? (
+        // A landscape spread has room for all three actions on one row; the
+        // cook label gets the widest share so its arrow never wraps.
+        <View style={styles.actionRow}>
+          <View style={styles.inlineToss}>
+            <PolishedButton label="Toss" tone="ghost" onPress={onPass} />
+          </View>
+          <View style={{ width: spacing.sm }} />
+          <View style={styles.inlineKeep}>
+            <PolishedButton
+              label={keepLabel}
+              tone={primaryCookTonight ? 'cream' : 'forest'}
+              onPress={onKeep}
+            />
+          </View>
+          <View style={{ width: spacing.sm }} />
+          <View style={styles.inlineCook}>
+            <PolishedButton
+              label={cookLabel}
+              tone={primaryCookTonight ? 'forest' : 'cream'}
+              onPress={onCookTonight}
+            />
+          </View>
+        </View>
+      ) : onCookTonight && primaryCookTonight ? (
         <>
           <PolishedButton label={cookLabel} tone="forest" onPress={onCookTonight} />
           <View style={{ height: spacing.sm }} />
@@ -681,6 +790,16 @@ export function DeckCard({
     </View>
   );
 }
+
+const DEFAULT_CARD_LAYOUT: DeckCardLayout = {
+  orientation: 'vertical',
+  maxWidth: undefined,
+  artHeight: 300,
+  cardHeight: undefined,
+  inlineActions: false,
+  titleLines: 2,
+  hookLines: undefined,
+};
 
 // Swipe-direction hints under the card: an arrow arcing down-left for toss,
 // down-right for keep, in the decision colors at whisper volume.
@@ -744,8 +863,23 @@ const styles = StyleSheet.create({
   cardArea: {
     width: '100%',
   },
+  stage: {
+    width: '100%',
+    alignSelf: 'center',
+  },
   cardBody: {
     padding: spacing.md,
+  },
+  cardSplit: {
+    flexDirection: 'row',
+    overflow: 'hidden',
+  },
+  splitArt: {
+    width: '50%',
+  },
+  splitBody: {
+    flex: 1,
+    justifyContent: 'center',
   },
   cardTitle: {
     letterSpacing: -0.5,
@@ -777,8 +911,11 @@ const styles = StyleSheet.create({
     borderColor: palette.haloRing,
     overflow: 'hidden',
   },
-  backBody: {
+  backScroll: {
     flex: 1,
+  },
+  backBody: {
+    flexGrow: 1,
     padding: spacing.md,
   },
   backSpacer: {
@@ -820,6 +957,15 @@ const styles = StyleSheet.create({
   actionHalf: {
     flex: 1,
   },
+  inlineToss: {
+    flex: DECK_INLINE_ACTION_FLEX.toss,
+  },
+  inlineKeep: {
+    flex: DECK_INLINE_ACTION_FLEX.keep,
+  },
+  inlineCook: {
+    flex: DECK_INLINE_ACTION_FLEX.cook,
+  },
   overlay: {
     position: 'absolute',
     top: spacing.md,
@@ -840,7 +986,7 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '8deg' }],
   },
   dragWash: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: radius.sheet,
   },
   hintRow: {

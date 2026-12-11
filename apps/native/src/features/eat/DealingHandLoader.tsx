@@ -1,11 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-native';
 
 import { DisplayText, Mono } from '../../components/Text';
 import { palette, radius, spacing } from '../../design';
+import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
 
 const CARD_W = 92;
 const CARD_H = 128;
+// Full fan footprint: ±132 pt offsets + a rotated 92 pt card.
+const FAN_WIDTH = 356;
 // Final fan offsets (x, rotation) for the five dealt cards, centered.
 // Each card carries a watercolor wash — stronger than the palette.wash*
 // atmosphere tints so they actually read against the cream ground.
@@ -22,8 +25,13 @@ const FAN = [
 // re-deals. One unhurried ~7s cycle, looping while phase-1 runs. Copy changes
 // exactly once (driven by the `phase` prop). Reduced-motion → static dealt fan.
 export function DealingHandLoader({ phase }: { phase: 'thinking' | 'coming-up' }) {
-  const progress = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(0));
   const [reduceMotion, setReduceMotion] = useState(false);
+  // Shrink the whole fan to fit the column (Duo closed is 334 pt) instead of
+  // clipping the outer cards. Purely visual — the generation request lives in
+  // the parent and never restarts on a resize.
+  const { innerWidth } = useLayoutMetrics();
+  const fanScale = innerWidth > 0 ? Math.min(FAN_WIDTH, innerWidth) / FAN_WIDTH : 1;
 
   useEffect(() => {
     let mounted = true;
@@ -51,7 +59,7 @@ export function DealingHandLoader({ phase }: { phase: 'thinking' | 'coming-up' }
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.stage}>
+      <View style={[styles.stage, { transform: [{ scale: fanScale }] }]}>
         {FAN.map((fan, i) => {
           if (reduceMotion) {
             return (
@@ -156,13 +164,13 @@ const styles = StyleSheet.create({
     zIndex: 5,
   },
   cardWash: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: radius.card,
   },
   // The center card's "paint" moment — a rust wash strong enough to read
   // as the card coming to life, not just a shadow shift.
   paintWash: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: radius.card,
     backgroundColor: 'rgba(195, 106, 72, 0.30)',
   },

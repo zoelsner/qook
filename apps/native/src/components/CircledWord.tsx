@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { palette } from '../design';
@@ -20,7 +20,7 @@ export interface CircledWordProps {
 // you'd circle a dish on a paper menu — draws, holds a beat, lifts, then
 // circles the next word.
 export function CircledWord({ words }: CircledWordProps) {
-  const progress = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(0));
   const [wordIdx, setWordIdx] = useState(0);
 
   useEffect(() => {

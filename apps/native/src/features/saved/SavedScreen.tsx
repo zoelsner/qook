@@ -39,7 +39,7 @@ export function SavedScreen() {
   };
 
   return (
-    <ScreenShell horizontalPadding={24}>
+    <ScreenShell horizontalPadding={24} maxWidth="prose">
       <SettingsHeader
         kicker="saved"
         title="Saved"

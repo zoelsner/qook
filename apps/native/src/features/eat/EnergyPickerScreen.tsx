@@ -74,6 +74,7 @@ export function EnergyPickerScreen() {
     >
       <ScreenShell
         horizontalPadding={24}
+        maxWidth="prose"
         scrollProps={{ keyboardShouldPersistTaps: 'handled' }}
       >
         <View style={styles.masthead}>

@@ -63,7 +63,7 @@ Qook — iOS meal-planning app. Fresh rewrite on Expo + Supabase.
 
 - **Monorepo layout:** `apps/native/` (Expo) + `packages/shared/` (TS domain types) + `supabase/` (migrations + edge functions). **Root `package.json` has no scripts — all dev commands run from `apps/native/`.**
 - **Package manager:** `bun` (workspaces via `"workspaces": ["apps/*","packages/*"]`)
-- **Expo:** 54 + Expo Router v6, TypeScript
+- **Expo:** SDK 58 (RN 0.88, React 19.3) + Expo Router 58, TypeScript 6
 - **State:** TanStack Query (server) + Zustand (UX)
 - **Backend:** Supabase CLI, migrations at `supabase/migrations/`
 - **AI:** OpenRouter — recipe generation via structured outputs (SSE-streamed from `generate-recipe`); images via `google/gemini-3.1-flash-lite-image` (OR_IMAGE_MODEL secret), canon-locked. (Seedream no longer exists on OpenRouter.)

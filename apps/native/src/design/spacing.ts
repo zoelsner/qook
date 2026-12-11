@@ -23,6 +23,8 @@ export const screen = {
   // Used by the bar itself and by any sticky dock that needs to sit above it
   // (computes `insets.bottom + screen.tabBarHeight + gap`). `bottom` above is
   // the scroll clearance that keeps content from ending under the bar — keep
-  // it ~40 over tabBarHeight.
+  // it ~40 over tabBarHeight. Both are ANDROID-ONLY clearances: on iOS the
+  // native tab bar (capsule or Duo rail) is cleared by UIKit's automatic
+  // content insets / the tab's safe area — see ScreenShell.
   tabBarHeight: 72,
 } as const;

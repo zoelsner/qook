@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { BrushstrokeUnderline } from '../../components/BrushstrokeUnderline';
 import { BodyText, DisplayText, Mono } from '../../components/Text';
 import { palette, spacing, typeScale } from '../../design';
+import { MAX_WIDTH } from '../../design/layoutMetrics';
 import { useHaptics } from '../../hooks/useHaptics';
 import { completeSignIn } from '../../services/completeSignIn';
 import { signInWithApple } from '../../services/supabase';
@@ -48,98 +49,105 @@ export function SignInScreen() {
 
   return (
     <View style={styles.root}>
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <View style={styles.content}>
-          <View style={styles.topSpacer} />
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
+        {/* Scrolls on short surfaces (phone landscape, rotated closed Duo) so
+            the Apple button is always reachable; centered column when wide. */}
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.content}>
+            <View style={styles.topSpacer} />
 
-          <View style={styles.brand}>
-            <View style={styles.qMark}>
-              <Image
-                source={require('../../../assets/icon.png')}
-                style={styles.qIcon}
-                resizeMode="cover"
-                accessibilityLabel="Qook"
+            <View style={styles.brand}>
+              <View style={styles.qMark}>
+                <Image
+                  source={require('../../../assets/icon.png')}
+                  style={styles.qIcon}
+                  resizeMode="cover"
+                  accessibilityLabel="Qook"
+                />
+              </View>
+              <Mono size={11} color={palette.textSecondary} style={styles.kicker}>
+                QOOK
+              </Mono>
+            </View>
+
+            <View style={{ height: spacing.xl }} />
+
+            <View style={styles.headlineWrap}>
+              <DisplayText
+                size={46}
+                color={palette.primary}
+                style={styles.headline}
+              >
+                {'Made just\nfor you.'}
+              </DisplayText>
+              <BrushstrokeUnderline
+                width={160}
+                strokeWidth={2.2}
+                color={palette.accent}
+                style={styles.underline}
               />
             </View>
-            <Mono size={11} color={palette.textSecondary} style={styles.kicker}>
-              QOOK
-            </Mono>
-          </View>
 
-          <View style={{ height: spacing.xl }} />
+            <View style={{ height: spacing.md }} />
 
-          <View style={styles.headlineWrap}>
-            <DisplayText
-              size={46}
-              color={palette.primary}
-              style={styles.headline}
-            >
-              {'Made just\nfor you.'}
-            </DisplayText>
-            <BrushstrokeUnderline
-              width={160}
-              strokeWidth={2.2}
-              color={palette.accent}
-              style={styles.underline}
-            />
-          </View>
-
-          <View style={{ height: spacing.md }} />
-
-          <BodyText
-            size={typeScale.bodyMD}
-            color={palette.textSecondary}
-            weight="regular"
-            style={styles.subtitle}
-          >
-            Qook writes every dinner idea fresh for your taste and your night. That needs an account.
-          </BodyText>
-
-          <View style={styles.flexSpacer} />
-
-          <AppleAuthentication.AppleAuthenticationButton
-            buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-            cornerRadius={14}
-            style={styles.appleButton}
-            onPress={handleApple}
-          />
-
-          <View style={{ height: spacing.md }} />
-
-          <Pressable
-            onPress={handleEmail}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel="Use email instead"
-            hitSlop={12}
-            style={({ pressed }) => [
-              styles.ghost,
-              pressed ? { opacity: 0.6 } : null,
-            ]}
-          >
             <BodyText
-              weight="medium"
               size={typeScale.bodyMD}
-              color={palette.primary}
+              color={palette.textSecondary}
+              weight="regular"
+              style={styles.subtitle}
             >
-              Use email instead
+              Qook writes every dinner idea fresh for your taste and your night. That needs an account.
             </BodyText>
-          </Pressable>
 
-          <View style={{ height: spacing.md }} />
+            <View style={styles.flexSpacer} />
 
-          <BodyText
-            size={12}
-            color={palette.textSecondary}
-            weight="medium"
-            style={styles.finePrint}
-          >
-            We use your Apple ID only to secure your account.
-          </BodyText>
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+              cornerRadius={14}
+              style={styles.appleButton}
+              onPress={handleApple}
+            />
 
-          <View style={{ height: spacing.md }} />
-        </View>
+            <View style={{ height: spacing.md }} />
+
+            <Pressable
+              onPress={handleEmail}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel="Use email instead"
+              hitSlop={12}
+              style={({ pressed }) => [
+                styles.ghost,
+                pressed ? { opacity: 0.6 } : null,
+              ]}
+            >
+              <BodyText
+                weight="medium"
+                size={typeScale.bodyMD}
+                color={palette.primary}
+              >
+                Use email instead
+              </BodyText>
+            </Pressable>
+
+            <View style={{ height: spacing.md }} />
+
+            <BodyText
+              size={12}
+              color={palette.textSecondary}
+              weight="medium"
+              style={styles.finePrint}
+            >
+              We use your Apple ID only to secure your account.
+            </BodyText>
+
+            <View style={{ height: spacing.md }} />
+          </View>
+        </ScrollView>
       </SafeAreaView>
     </View>
   );
@@ -153,8 +161,14 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
   },
+  scrollContent: {
+    flexGrow: 1,
+  },
   content: {
     flex: 1,
+    width: '100%',
+    maxWidth: MAX_WIDTH.form + HORIZONTAL_PADDING * 2,
+    alignSelf: 'center',
     paddingHorizontal: HORIZONTAL_PADDING,
   },
   topSpacer: {

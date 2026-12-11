@@ -4,7 +4,7 @@ module.exports = [
   ...expoConfig,
   {
     settings: {
-      react: { version: '19.1.0' },
+      react: { version: '19.3.0' },
     },
   },
   {

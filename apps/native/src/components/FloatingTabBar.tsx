@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Animated,
   LayoutChangeEvent,
@@ -10,7 +10,7 @@ import {
 import { BlurView } from 'expo-blur';
 import { GlassContainer, GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import type { BottomTabBarProps } from 'expo-router/tabs';
 import { CalendarDays, Ellipsis, Moon, ShoppingBag } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { palette, screen, spacing } from '../design';
@@ -56,12 +56,12 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
 
-export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+export function FloatingTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const { select } = useHaptics();
   const [innerWidth, setInnerWidth] = useState(0);
-  const translateX = useRef(new Animated.Value(0)).current;
-  const lensScale = useRef(new Animated.Value(1)).current;
+  const [translateX] = useState(() => new Animated.Value(0));
+  const [lensScale] = useState(() => new Animated.Value(1));
   const routeCount = state.routes.length;
   const hoveredIndexRef = useRef(state.index);
   const draggingRef = useRef(false);
@@ -70,11 +70,13 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
   // The PanResponder below is created once, so its callbacks must read
   // everything mutable through refs — closing over render values would
   // freeze slotWidth at the pre-layout 0 and state.index at first render.
-  const rowRef = useRef<View>(null);
+  const rowRef = useRef<React.ComponentRef<typeof View>>(null);
   const rowPageXRef = useRef(0);
   const slotWidthRef = useRef(0);
   const stateIndexRef = useRef(state.index);
-  stateIndexRef.current = state.index;
+  useLayoutEffect(() => {
+    stateIndexRef.current = state.index;
+  }, [state.index]);
 
   const animateTo = (index: number) => {
     Animated.spring(translateX, {
@@ -105,20 +107,27 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
     const route = state.routes[index];
     if (!route) return;
     const focused = state.index === index;
-    const event = navigation.emit({
+    // SDK 58 tab-bar contract: emit through the navigator's emitter (so a
+    // screen can still preventDefault a tabPress) and switch by route key.
+    const event = emitter.emit({
       type: 'tabPress',
       target: route.key,
       canPreventDefault: true,
     });
     if (!focused && !event.defaultPrevented) {
       void select();
-      navigation.navigate(route.name, route.params);
+      navigateToTab(route.key);
     }
   };
   const goToIndexRef = useRef(goToIndex);
-  goToIndexRef.current = goToIndex;
+  useLayoutEffect(() => {
+    goToIndexRef.current = goToIndex;
+  });
 
-  const panResponder = useRef(
+  // Created once; its handlers read refs only on gesture events, never during
+  // render, so the compiler's refs-in-render heuristic is a false positive here.
+  // eslint-disable-next-line react-hooks/refs
+  const [panResponder] = useState(() =>
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_evt, gesture) => Math.abs(gesture.dx) > 6,
@@ -168,7 +177,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
         animateTo(stateIndexRef.current);
       },
     }),
-  ).current;
+  );
 
   const highlight = (
     <Animated.View
@@ -253,13 +262,13 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
         // Overlapping glass views must share a GlassContainer — rendered as
         // independent effects they "merge" unpredictably and the lens bleeds
         // past the bar's corners (expo-glass-effect nesting pitfall).
-        <GlassContainer spacing={0} style={StyleSheet.absoluteFillObject}>
-          <GlassView glassEffectStyle="regular" style={StyleSheet.absoluteFillObject} />
+        <GlassContainer spacing={0} style={StyleSheet.absoluteFill}>
+          <GlassView glassEffectStyle="regular" style={StyleSheet.absoluteFill} />
           {innerWidth > 0 ? highlight : null}
         </GlassContainer>
       ) : (
         <>
-          <BlurView intensity={24} tint="light" style={StyleSheet.absoluteFillObject} />
+          <BlurView intensity={24} tint="light" style={StyleSheet.absoluteFill} />
           {innerWidth > 0 ? highlight : null}
         </>
       )}

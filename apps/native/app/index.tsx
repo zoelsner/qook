@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Redirect } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { palette } from '../src/design';
+import { MAX_WIDTH } from '../src/design/layoutMetrics';
 import { BodyText, DisplayText } from '../src/components/Text';
 import { PolishedButton } from '../src/components/PolishedButton';
 import { readFlag, readString, StorageKeys } from '../src/lib/storage';
@@ -44,28 +46,30 @@ export default function Index() {
 
   if (gate === 'loading' || gate === 'unavailable') {
     return (
-      <View style={styles.status}>
-        {gate === 'loading' ? (
-          <>
-            <ActivityIndicator color={palette.primary} accessibilityLabel="Opening Qook" />
-            <BodyText color={palette.textSecondary}>Setting the table…</BodyText>
-          </>
-        ) : (
-          <>
-            <DisplayText size={32} color={palette.primary}>Can’t open Qook yet.</DisplayText>
-            <BodyText color={palette.textSecondary} style={styles.message}>
-              We couldn’t check your session. Check your connection and try again.
-            </BodyText>
-            <PolishedButton
-              label="Try again"
-              onPress={() => {
-                setGate('loading');
-                setAttempt((value) => value + 1);
-              }}
-            />
-          </>
-        )}
-      </View>
+      <SafeAreaView style={styles.root} edges={['top', 'bottom', 'left', 'right']}>
+        <View style={styles.status}>
+          {gate === 'loading' ? (
+            <>
+              <ActivityIndicator color={palette.primary} accessibilityLabel="Opening Qook" />
+              <BodyText color={palette.textSecondary}>Setting the table…</BodyText>
+            </>
+          ) : (
+            <>
+              <DisplayText size={32} color={palette.primary}>Can’t open Qook yet.</DisplayText>
+              <BodyText color={palette.textSecondary} style={styles.message}>
+                We couldn’t check your session. Check your connection and try again.
+              </BodyText>
+              <PolishedButton
+                label="Try again"
+                onPress={() => {
+                  setGate('loading');
+                  setAttempt((value) => value + 1);
+                }}
+              />
+            </>
+          )}
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -75,9 +79,15 @@ export default function Index() {
 }
 
 const styles = StyleSheet.create({
-  status: {
+  root: {
     flex: 1,
     backgroundColor: palette.background,
+  },
+  status: {
+    flex: 1,
+    width: '100%',
+    maxWidth: MAX_WIDTH.prose + 64,
+    alignSelf: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
     gap: 20,

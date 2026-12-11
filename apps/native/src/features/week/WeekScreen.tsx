@@ -2,8 +2,7 @@ import { useToday } from '../../hooks/useToday';
 import { ArrowRight, X } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { EnergyTier } from '@qook/shared';
 
 import { PolishedButton } from '../../components/PolishedButton';
@@ -12,6 +11,8 @@ import { ScreenShell } from '../../components/ScreenShell';
 import { BodyText, DisplayText, ItalicText, Mono } from '../../components/Text';
 import { palette, screen, spacing } from '../../design';
 import { useHaptics } from '../../hooks/useHaptics';
+import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
+import { weekLayout } from '../../design/screenLayouts';
 import { useGenerationSession } from '../../stores/generationSession';
 import { taggedFutureOrTodayDays, useWeekPlan } from '../../stores/weekPlan';
 import type { ResetNight } from '../eat/weekReset';
@@ -23,7 +24,8 @@ const BENCH_NOTICE_TIMEOUT_MS = 8000;
 
 export function WeekScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const metrics = useLayoutMetrics();
+  const layout = weekLayout(metrics);
   const { press, tap } = useHaptics();
   const plan = useWeekPlan((state) => state.plan);
   const hasHydrated = useWeekPlan((state) => state.hasHydrated);
@@ -76,8 +78,8 @@ export function WeekScreen() {
     setSheet({ date, tier });
   };
 
-  return (
-    <ScreenShell horizontalPadding={24} scrollable={false}>
+  const header = (
+    <>
       <View style={styles.masthead}>
         <DisplayText size={20} color={palette.ink}>qook</DisplayText>
         <Mono size={10} color={palette.textSecondary}>
@@ -92,7 +94,7 @@ export function WeekScreen() {
           This week.
         </DisplayText>
         <BrushstrokeUnderline
-          width={200}
+          width={Math.min(200, Math.round(metrics.innerWidth * 0.55))}
           color={palette.accent}
           strokeWidth={2.4}
           style={styles.displayUnderline}
@@ -125,19 +127,40 @@ export function WeekScreen() {
 
       <View style={{ height: spacing.lg }} />
 
-      <DayRow date={days[0]} onOpenRecipe={onOpenRecipe} onOpenDay={onOpenDay} />
+      <DayRow
+        date={days[0]}
+        onOpenRecipe={onOpenRecipe}
+        onOpenDay={onOpenDay}
+        stacked={layout.stackedRows}
+      />
+    </>
+  );
 
-      <View style={styles.card}>
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 18, paddingVertical: 4 }}
-        >
-          {days.slice(1).map((date) => (
-            <DayRow key={date} date={date} onOpenRecipe={onOpenRecipe} onOpenDay={onOpenDay} />
-          ))}
-        </ScrollView>
-      </View>
+  const restRows = days.slice(1).map((date) => (
+    <DayRow
+      key={date}
+      date={date}
+      onOpenRecipe={onOpenRecipe}
+      onOpenDay={onOpenDay}
+      stacked={layout.stackedRows}
+    />
+  ));
 
+  // Bounded list that scrolls inside the screen. On a very short surface
+  // (phone landscape, rotated closed Duo) a bounded list would collapse to
+  // nothing, so the whole screen scrolls and the rows render inline.
+  const dayList = layout.scrollWholeScreen ? (
+    <View style={styles.cardContent}>{restRows}</View>
+  ) : (
+    <View style={styles.card}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.cardContent}>
+        {restRows}
+      </ScrollView>
+    </View>
+  );
+
+  const footer = (
+    <>
       <View style={{ height: spacing.sm }} />
 
       <View style={styles.summary}>
@@ -182,16 +205,63 @@ export function WeekScreen() {
       >
         Swipe a hand of ideas, place your keeps
       </BodyText>
+    </>
+  );
 
-      {sheet ? (
-        <DaySheet
-          date={sheet.date}
-          tier={sheet.tier}
-          visible={sheet != null}
-          onClose={() => setSheet(null)}
-        />
-      ) : null}
-      <View style={{ height: insets.bottom + screen.tabBarHeight + spacing.sm }} />
+  const sheetNode = sheet ? (
+    <DaySheet
+      date={sheet.date}
+      tier={sheet.tier}
+      visible={sheet != null}
+      onClose={() => setSheet(null)}
+    />
+  ) : null;
+
+  // iOS: the native tab bar (capsule or Duo rail) is already inside the
+  // shell's safe area. Android: clear the floating JS tab bar.
+  const androidTabClearance =
+    Platform.OS === 'android' ? <View style={{ height: screen.tabBarHeight + spacing.sm }} /> : null;
+
+  if (layout.split && metrics.paneWidths) {
+    // Duo open landscape: header, tonight, and the CTA on the left page;
+    // the rest of the week scrolls on the right page.
+    return (
+      <ScreenShell tabScreen horizontalPadding={24} scrollable={false}>
+        <View style={styles.spread}>
+          <ScrollView
+            style={{ width: metrics.paneWidths.left }}
+            showsVerticalScrollIndicator={false}
+          >
+            {header}
+            {footer}
+          </ScrollView>
+          <View style={{ width: metrics.paneWidths.gap }} />
+          <View style={{ width: metrics.paneWidths.right }}>{dayList}</View>
+        </View>
+        {sheetNode}
+        {androidTabClearance}
+      </ScreenShell>
+    );
+  }
+
+  if (layout.scrollWholeScreen) {
+    return (
+      <ScreenShell tabScreen horizontalPadding={24}>
+        {header}
+        {dayList}
+        {footer}
+        {sheetNode}
+      </ScreenShell>
+    );
+  }
+
+  return (
+    <ScreenShell tabScreen horizontalPadding={24} scrollable={false}>
+      {header}
+      {dayList}
+      {footer}
+      {sheetNode}
+      {androidTabClearance}
     </ScreenShell>
   );
 }
@@ -238,6 +308,14 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     borderRadius: 22,
+  },
+  cardContent: {
+    paddingHorizontal: 18,
+    paddingVertical: 4,
+  },
+  spread: {
+    flex: 1,
+    flexDirection: 'row',
   },
   summary: {
     flexDirection: 'row',

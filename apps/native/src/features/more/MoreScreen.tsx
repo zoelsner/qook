@@ -447,7 +447,7 @@ export function MoreScreen() {
   const apiMode = (Constants.expoConfig?.extra?.apiMode as string) ?? 'mock';
 
   return (
-    <ScreenShell horizontalPadding={24}>
+    <ScreenShell tabScreen horizontalPadding={24} maxWidth="prose">
       <View style={styles.masthead}>
         <DisplayText size={20} color={palette.ink}>qook</DisplayText>
         <Mono size={10} color={palette.textSecondary}>
@@ -483,7 +483,6 @@ export function MoreScreen() {
         </Mono>
       </View>
 
-      <View style={{ height: 120 }} />
     </ScreenShell>
   );
 }
