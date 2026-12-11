@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Recipe } from '@qook/shared';
 
@@ -30,14 +30,18 @@ export function CardArt({
 }) {
   // Poll so the letter monogram upgrades to painted art in place as it lands.
   const art = useRecipeArt(recipe, { poll: true });
-  // Remember which URL failed, resetting whenever heroImageUrl changes so an
-  // A → B → A round trip gets a fresh load attempt.
-  const [failedUrl, setFailedUrl] = useState<string>();
+  // Track failure scoped to the current URL (resetting during render when the
+  // URL changes so an A → B → A round trip gets a fresh load attempt).
   const heroImageUrl = art?.heroImageUrl;
-  useEffect(() => {
-    setFailedUrl(undefined);
-  }, [heroImageUrl]);
-  const remoteUrl = heroImageUrl === failedUrl ? undefined : heroImageUrl;
+  const [failedState, setFailedState] = useState<{ url?: string; failed: boolean }>({
+    url: heroImageUrl,
+    failed: false,
+  });
+  if (failedState.url !== heroImageUrl) {
+    setFailedState({ url: heroImageUrl, failed: false });
+  }
+  const remoteUrl =
+    failedState.url === heroImageUrl && failedState.failed ? undefined : heroImageUrl;
   const status = art?.imageStatus ?? recipe.imageStatus;
   const localKey = art?.localImageKey as SeedMealKey | undefined;
   const hasArt = !!remoteUrl || !!localKey;
@@ -78,7 +82,7 @@ export function CardArt({
           // carries them; the inner edge meets the details column square.
           cornerRadius={corners === 'left' ? 0 : radius.sheet}
           style={shape}
-          onError={() => setFailedUrl(remoteUrl)}
+          onError={() => setFailedState({ url: heroImageUrl, failed: true })}
         />
       ) : (
         <View

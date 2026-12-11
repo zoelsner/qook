@@ -60,17 +60,19 @@ export function PolishedButton({
         ]}
       >
         {leadingIcon ? <View style={styles.slot}>{leadingIcon}</View> : null}
-        {/* One line, always: the 54 pt pill can't hold a wrap, and a narrow
-            share (three actions on one row) must never orphan a trailing
-            "→". Shrinks a little before it would wrap. */}
+        {/* One line on standard pills so three-across rows never orphan a
+            trailing "→". Cap Dynamic Type growth on compact button pills and
+            use minHeight so maximum accessibility sizes (AX5) never exceed
+            the pill height and blank out under CoreText adjustsFontSizeToFit. */}
         <BodyText
           weight="semi"
           size={typeScale.bodyLG}
           color={textColor}
           style={styles.label}
           numberOfLines={1}
+          maxFontSizeMultiplier={1.35}
           adjustsFontSizeToFit
-          minimumFontScale={0.8}
+          minimumFontScale={0.75}
         >
           {label}
         </BodyText>
@@ -132,12 +134,13 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   pressable: {
-    height: 54,
+    minHeight: 54,
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 22,
+    paddingVertical: 12,
+    paddingHorizontal: 18,
     gap: 10,
     borderWidth: StyleSheet.hairlineWidth,
   },
