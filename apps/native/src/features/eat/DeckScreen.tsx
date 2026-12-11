@@ -10,6 +10,7 @@ import { GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Path } from 'react-native-svg';
 import { useRouter, type Href } from 'expo-router';
 import { Image as ExpoImage } from 'expo-image';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Recipe } from '@qook/shared';
 
 import { ScreenShell } from '../../components/ScreenShell';
@@ -22,7 +23,11 @@ import { X, Info } from 'lucide-react-native';
 import { palette, radius, spacing } from '../../design';
 import { useHaptics } from '../../hooks/useHaptics';
 import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
-import { deckCardLayout, type DeckCardLayout } from '../../design/screenLayouts';
+import {
+  DECK_INLINE_ACTION_FLEX,
+  deckCardLayout,
+  type DeckCardLayout,
+} from '../../design/screenLayouts';
 import { useGenerationSession } from '../../stores/generationSession';
 import { useWeekPlan, activePickFor } from '../../stores/weekPlan';
 import { focusedRecipe, isExhausted, swipeSummary, sessionExcludeTitles } from './deckState';
@@ -114,7 +119,22 @@ export function DeckScreen() {
   const toggleSavedRecipe = useWeekPlan((s) => s.toggleSavedRecipe);
   const appendRecipeAndSelect = useWeekPlan((s) => s.appendRecipeAndSelect);
   const [dealing, setDealing] = useState(false);
-  const cardLayout = deckCardLayout(useLayoutMetrics({ gutter: 20 }));
+  // Classify the deck's OWN surface: the modal sheet can be a ~440 pt
+  // half-pane (Duo partially open) or a ~652 pt page sheet (open landscape)
+  // inside a 951 pt window. The measured box is the ScrollView inside the
+  // shell's top/left/right SafeAreaView, so only the bottom inset still
+  // applies to it. Until it lays out, fall back to window + insets.
+  const safeInsets = useSafeAreaInsets();
+  const [surface, setSurface] = useState({ width: 0, height: 0 });
+  const measured = surface.width > 0 && surface.height > 0;
+  const cardLayout = deckCardLayout(
+    useLayoutMetrics({
+      gutter: 20,
+      containerWidth: surface.width,
+      containerHeight: surface.height,
+      insets: measured ? { top: 0, left: 0, right: 0, bottom: safeInsets.bottom } : undefined,
+    }),
+  );
 
   // Set when Cook this tonight clears tonight's session on the way out, so the
   // no-deck bounce below can't override that navigation.
@@ -351,7 +371,17 @@ export function DeckScreen() {
   const exhausted = isExhausted(deck);
 
   return (
-    <ScreenShell horizontalPadding={20}>
+    <ScreenShell
+      horizontalPadding={20}
+      scrollProps={{
+        onLayout: (e) => {
+          const { width, height } = e.nativeEvent.layout;
+          setSurface((prev) =>
+            prev.width === width && prev.height === height ? prev : { width, height },
+          );
+        },
+      }}
+    >
       <View style={styles.masthead}>
         <Mono size={10} bold color={palette.accentDeep}>
           your hand · {deck.position < deck.proposals.length ? deck.position + 1 : deck.proposals.length}/{deck.proposals.length}
@@ -559,15 +589,20 @@ export function DeckCard({
                   <DisplayText
                     size={26}
                     color={palette.ink}
-                    numberOfLines={horizontal ? 3 : 2}
+                    numberOfLines={layout.titleLines}
                     style={styles.cardTitle}
                   >
                     {recipe.title}
                   </DisplayText>
-                  {recipe.hook ? (
+                  {/* numberOfLines={0} means unlimited in RN — 0 hides it. */}
+                  {recipe.hook && layout.hookLines !== 0 ? (
                     <>
                       <View style={{ height: 4 }} />
-                      <ItalicText size={15} color={palette.textSecondary}>
+                      <ItalicText
+                        size={15}
+                        color={palette.textSecondary}
+                        numberOfLines={layout.hookLines}
+                      >
                         {recipe.hook}
                       </ItalicText>
                     </>
@@ -695,14 +730,15 @@ export function DeckCard({
 
       <SwipeHints />
 
-      {onCookTonight && horizontal ? (
-        // The wide split card has room for all three actions on one row.
+      {onCookTonight && layout.inlineActions ? (
+        // A landscape spread has room for all three actions on one row; the
+        // cook label gets the widest share so its arrow never wraps.
         <View style={styles.actionRow}>
-          <View style={styles.actionHalf}>
+          <View style={styles.inlineToss}>
             <PolishedButton label="Toss" tone="ghost" onPress={onPass} />
           </View>
           <View style={{ width: spacing.sm }} />
-          <View style={styles.actionHalf}>
+          <View style={styles.inlineKeep}>
             <PolishedButton
               label={keepLabel}
               tone={primaryCookTonight ? 'cream' : 'forest'}
@@ -710,7 +746,7 @@ export function DeckCard({
             />
           </View>
           <View style={{ width: spacing.sm }} />
-          <View style={styles.actionHalf}>
+          <View style={styles.inlineCook}>
             <PolishedButton
               label={cookLabel}
               tone={primaryCookTonight ? 'forest' : 'cream'}
@@ -760,6 +796,9 @@ const DEFAULT_CARD_LAYOUT: DeckCardLayout = {
   maxWidth: undefined,
   artHeight: 300,
   cardHeight: undefined,
+  inlineActions: false,
+  titleLines: 2,
+  hookLines: undefined,
 };
 
 // Swipe-direction hints under the card: an arrow arcing down-left for toss,
@@ -917,6 +956,15 @@ const styles = StyleSheet.create({
   },
   actionHalf: {
     flex: 1,
+  },
+  inlineToss: {
+    flex: DECK_INLINE_ACTION_FLEX.toss,
+  },
+  inlineKeep: {
+    flex: DECK_INLINE_ACTION_FLEX.keep,
+  },
+  inlineCook: {
+    flex: DECK_INLINE_ACTION_FLEX.cook,
   },
   overlay: {
     position: 'absolute',

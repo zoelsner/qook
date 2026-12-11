@@ -2,7 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { computeLayoutMetrics, type EdgeInsets } from './layoutMetrics';
 import {
   centeredGutter,
+  DECK_INLINE_ACTION_FLEX,
   deckCardLayout,
+  deckSplitCopyHeight,
+  deckStackHeight,
   recipeDetailLayout,
   tonightLayout,
   weekLayout,
@@ -33,6 +36,35 @@ const duoOpenLandscape = computeLayoutMetrics({
   width: 951,
   height: 669,
   insets: ins(0, 34, 0, 84),
+});
+// Modal surfaces measured in their own box (inside the sheet's
+// top/left/right SafeAreaView — only the bottom inset still applies).
+// Partially open (130° hinge): iOS puts the sheet in the left half-pane.
+const deckHalfPane = computeLayoutMetrics({
+  width: 440,
+  height: 620,
+  insets: ins(0, 21, 0, 0),
+  gutter: 20,
+});
+// Open landscape: the centered native page sheet, just under 700 pt.
+const deckOpenSheet = computeLayoutMetrics({
+  width: 652,
+  height: 630,
+  insets: ins(0, 21, 0, 0),
+  gutter: 20,
+});
+const recipeOpenSheet = computeLayoutMetrics({
+  width: 652,
+  height: 630,
+  insets: ins(0, 21, 0, 0),
+});
+// Closed Duo rotated 678×466 (plan matrix: insets 0/34/0/84): the deck's
+// measured box is 594×466 once the rail is padded off.
+const deckClosedLandscape = computeLayoutMetrics({
+  width: 594,
+  height: 466,
+  insets: ins(0, 34, 0, 0),
+  gutter: 20,
 });
 
 describe('tonightLayout', () => {
@@ -131,7 +163,6 @@ describe('deckCardLayout', () => {
   test('compact art height steps down on short / very short surfaces', () => {
     expect(deckCardLayout(iphone16Pro).artHeight).toBe(300);
     expect(deckCardLayout(duoClosed).artHeight).toBe(205);
-    expect(deckCardLayout(phoneLandscape).artHeight).toBe(160);
     expect(deckCardLayout(iphone16Pro).orientation).toBe('vertical');
     expect(deckCardLayout(iphone16Pro).maxWidth).toBe(undefined);
   });
@@ -163,6 +194,78 @@ describe('deckCardLayout', () => {
   });
 });
 
+describe('deckCardLayout — measured modal surfaces', () => {
+  test('half-pane sheet (440×620 in a 951×669 window) gets the compact vertical card', () => {
+    expect(deckHalfPane.formFactor).toBe('compact');
+    expect(deckHalfPane.formFactor).not.toBe(duoOpenLandscape.formFactor);
+    const d = deckCardLayout(deckHalfPane);
+    expect(d.orientation).toBe('vertical');
+    expect(d.inlineActions).toBe(false);
+    expect(d.maxWidth).toBe(undefined);
+    expect(d.artHeight).toBe(205);
+    // Window-based classification is what crushed the card into the pane.
+    expect(deckCardLayout(duoOpenLandscape).orientation).toBe('horizontal');
+    // 68 + 205 + 154 + 32 + 116 = 575 ≤ 599
+    expect(deckStackHeight(d) <= deckHalfPane.safeHeight).toBe(true);
+  });
+
+  test('closed landscape 678×466: art, copy and both action rows fit the safe height', () => {
+    expect(deckClosedLandscape.formFactor).toBe('compact');
+    expect(deckClosedLandscape.isVeryShort).toBe(true);
+    const d = deckCardLayout(deckClosedLandscape);
+    expect(d.orientation).toBe('horizontal');
+    expect(d.inlineActions).toBe(false);
+    expect(deckClosedLandscape.safeHeight).toBe(432);
+    // 432 safe − 216 chrome − 8 slack = 208
+    expect(d.cardHeight).toBe(208);
+    expect(d.artHeight).toBe(208);
+    expect(d.titleLines).toBe(3);
+    expect(d.hookLines).toBe(2);
+    expect(deckSplitCopyHeight(d) <= d.cardHeight!).toBe(true);
+    // 68 + 208 + 32 + (54 + 8 + 54) = 424 ≤ 432
+    expect(deckStackHeight(d)).toBe(424);
+    expect(deckStackHeight(d) <= deckClosedLandscape.safeHeight).toBe(true);
+  });
+
+  test('phone landscape 852×393 trims copy lines so every button stays above the fold', () => {
+    const d = deckCardLayout(phoneLandscape);
+    expect(d.orientation).toBe('horizontal');
+    expect(d.inlineActions).toBe(false);
+    // 372 − 216 − 8 = 148
+    expect(d.cardHeight).toBe(148);
+    expect(d.titleLines).toBe(2);
+    expect(d.hookLines).toBe(0);
+    expect(deckSplitCopyHeight(d) <= d.cardHeight!).toBe(true);
+    expect(deckStackHeight(d) <= phoneLandscape.safeHeight).toBe(true);
+  });
+
+  test('narrow very-short surfaces keep the vertical card', () => {
+    const d = deckCardLayout(
+      computeLayoutMetrics({ width: 420, height: 380, insets: ins(0, 21, 0, 0), gutter: 20 }),
+    );
+    expect(d.orientation).toBe('vertical');
+    expect(d.artHeight).toBe(160);
+  });
+
+  test('open-landscape page sheet (652 pt) keeps the split card and one-row actions', () => {
+    expect(deckOpenSheet.formFactor).toBe('compact');
+    const d = deckCardLayout(deckOpenSheet);
+    expect(d.orientation).toBe('horizontal');
+    expect(d.inlineActions).toBe(true);
+    expect(d.maxWidth).toBe(612);
+    // 609 − 260 = 349
+    expect(d.cardHeight).toBe(349);
+    expect(deckStackHeight(d) <= deckOpenSheet.safeHeight).toBe(true);
+    // "Cook this tonight →" needs ~222 pt (≈178 pt label + 44 pt padding) and
+    // "Save for later" ~174 pt — the flex shares leave both on one line.
+    const { toss, keep, cook } = DECK_INLINE_ACTION_FLEX;
+    const row = d.maxWidth! - 2 * 8;
+    const share = (f: number) => (row * f) / (toss + keep + cook);
+    expect(share(cook) >= 222).toBe(true);
+    expect(share(keep) >= 174).toBe(true);
+  });
+});
+
 describe('recipeDetailLayout', () => {
   test('compact keeps the full-bleed hero, sized by height', () => {
     const tall = recipeDetailLayout(iphone16Pro, false);
@@ -190,7 +293,33 @@ describe('recipeDetailLayout', () => {
     expect(r.leftPage + r.spineGap / 2).toBe(951 / 2);
   });
 
+  test('open-landscape page sheet (~652×630) still opens the Ingredients | Moves spread', () => {
+    expect(recipeOpenSheet.formFactor).toBe('compact');
+    const r = recipeDetailLayout(recipeOpenSheet, false);
+    expect(r.split).toBe(true);
+    expect(r.spineGap).toBe(40);
+    // Equal 306 pt pages (258 pt of copy inside each page's 24 pt section
+    // padding) meeting at the sheet's center, which iOS puts on the fold.
+    expect(r.leftPage).toBe(306);
+    expect(r.rightPage).toBe(306);
+    expect(r.leftPage + r.spineGap / 2).toBe(652 / 2);
+    expect(r.leftPage + r.spineGap + r.rightPage).toBe(652);
+    // Pages too narrow for the plate-beside-title header keep the hero.
+    expect(r.compactHeader).toBe(false);
+    expect(r.ingredientColumns).toBe(1);
+    // Narrow pages step the dish title down so it doesn't stack 4-deep
+    // beside the protein chip; the full-window spread keeps 34.
+    expect(r.titleSize).toBe(28);
+    expect(r.titleUnderline).toBe(160);
+    expect(recipeDetailLayout(duoOpenLandscape, false).titleSize).toBe(34);
+    expect(recipeDetailLayout(iphone16Pro, false).titleSize).toBe(34);
+    // Below the spread width, a single column.
+    const narrow = computeLayoutMetrics({ width: 599, height: 630, insets: ins(0, 21, 0, 0) });
+    expect(recipeDetailLayout(narrow, false).split).toBe(false);
+  });
+
   test('unfinished recipes never split or grid', () => {
+    expect(recipeDetailLayout(recipeOpenSheet, true).split).toBe(false);
     expect(recipeDetailLayout(duoOpenLandscape, true).split).toBe(false);
     expect(recipeDetailLayout(duoOpenPortrait, true).ingredientColumns).toBe(1);
   });

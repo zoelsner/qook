@@ -119,6 +119,31 @@ describe('computeLayoutMetrics — viewport matrix', () => {
     expect(m.paneWidths?.rightStart).toBe(487.5);
   });
 
+  test('half-pane modal 440×620 inside a 951×669 window → compact, no panes', () => {
+    const window = computeLayoutMetrics({ width: 951, height: 669, insets: ins(0, 34, 0, 84) });
+    const sheet = computeLayoutMetrics({ width: 440, height: 620, insets: ins(0, 21, 0, 0) });
+    expect(window.formFactor).toBe('expandedLandscape');
+    expect(sheet.formFactor).toBe('compact');
+    expect(sheet.paneWidths).toBe(null);
+    expect(sheet.foldAxis).toBe(null);
+    expect(sheet.isShort).toBe(true);
+    expect(sheet.isVeryShort).toBe(false);
+  });
+
+  test('open-landscape page sheet 652×630 → compact, but a two-pane spread', () => {
+    const m = computeLayoutMetrics({ width: 652, height: 630, insets: ins(0, 21, 0, 0) });
+    expect(m.formFactor).toBe('compact');
+    expect(m.foldAxis).toBe(null);
+    expect(m.paneWidths).toEqual({ leftStart: 24, left: 282, rightStart: 346, right: 282, gap: 40 });
+    // Just under the spread width, or too short → no panes.
+    expect(
+      computeLayoutMetrics({ width: 599, height: 630, insets: ins(0, 21, 0, 0) }).paneWidths,
+    ).toBe(null);
+    expect(
+      computeLayoutMetrics({ width: 678, height: 466, insets: ins(0, 34, 0, 84) }).paneWidths,
+    ).toBe(null);
+  });
+
   test('Duo Split View panes 469×669 → compact narrow, rail on the outer edge', () => {
     const left = computeLayoutMetrics({ width: 469, height: 669, insets: ins(0, 34, 84, 0) });
     const right = computeLayoutMetrics({ width: 469, height: 669, insets: ins(0, 34, 0, 84) });

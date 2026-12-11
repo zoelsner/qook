@@ -72,7 +72,10 @@ export function centeredGutter(m: LayoutMetrics, maxWidth: MaxWidthPreset): numb
 }
 
 export interface RecipeDetailLayout {
-  /** Cookbook spread (Duo open landscape, finished recipes only). */
+  /**
+   * Cookbook spread (Duo open landscape — full window or the ~652 pt page
+   * sheet — finished recipes only).
+   */
   split: boolean;
   /** Page widths for the spread, each including its own 24 pt gutter. */
   leftPage: number;
@@ -82,13 +85,22 @@ export interface RecipeDetailLayout {
   compactHeader: boolean;
   heroHeight: number;
   ingredientColumns: 1 | 2;
+  /** Dish title size; steps down on narrow spread pages (~652 pt sheet). */
+  titleSize: number;
+  titleUnderline: number;
 }
 
+/** Spread pages narrower than this get the smaller dish title. */
+export const NARROW_SPREAD_PAGE = 400;
+
 export function recipeDetailLayout(m: LayoutMetrics, isProposal: boolean): RecipeDetailLayout {
-  const panes = m.formFactor === 'expandedLandscape' ? m.paneWidths : null;
+  // Any landscape spread surface, so the ~652 pt open-landscape page sheet
+  // (just under the 700 pt expandedLandscape cut) still gets two pages.
+  const panes = m.paneWidths;
   // Unfinished (proposal) recipes keep a single column so the completion
   // panel stays full width.
   const split = panes != null && !isProposal;
+  const narrowSpread = split && panes.left + m.gutter < NARROW_SPREAD_PAGE;
   return {
     split,
     leftPage: split ? panes.left + m.gutter : 0,
@@ -97,11 +109,39 @@ export function recipeDetailLayout(m: LayoutMetrics, isProposal: boolean): Recip
     compactHeader: m.formFactor !== 'compact',
     heroHeight: m.isVeryShort ? 170 : m.isShort ? 220 : 340,
     ingredientColumns: m.formFactor === 'expandedPortrait' && !isProposal ? 2 : 1,
+    titleSize: narrowSpread ? 28 : 34,
+    titleUnderline: narrowSpread ? 160 : 200,
   };
 }
 
 /** Vertical chrome around the landscape split card: masthead, tray, hints, action row. */
 export const DECK_CHROME_HEIGHT = 260;
+
+// Fixed heights stacked above the fold on the deck (DeckScreen styles).
+/** Shell top pad 12 + 40 pt close pill + 16 pt gap above the card. */
+export const DECK_MASTHEAD_HEIGHT = 68;
+/** SwipeHints row under the card. */
+export const DECK_HINTS_HEIGHT = 32;
+export const DECK_BUTTON_HEIGHT = 54;
+export const DECK_ACTION_GAP = 8;
+/** Vertical card copy: padding, kicker, 2-line title, 1-line hook, stat row. */
+export const DECK_VERTICAL_COPY_HEIGHT = 154;
+/** Compact very-short surfaces this wide get the side-by-side card. */
+export const DECK_SHORT_SPLIT_MIN_WIDTH = 480;
+/** Short split card height bounds. */
+export const DECK_SHORT_SPLIT_MIN = 140;
+export const DECK_SHORT_SPLIT_MAX = 220;
+/**
+ * Flex weights of the one-row Toss / Save for later / Cook this tonight
+ * actions: the long cook label gets the widest share so "→" never orphans.
+ */
+export const DECK_INLINE_ACTION_FLEX = { toss: 0.8, keep: 1, cook: 1.3 } as const;
+
+// Split-card copy line metrics (DeckCard body styles).
+const SPLIT_COPY_BASE = 72; // 2 × 16 padding + kicker 14 + 4 + stat gap 8 + stat 14
+const SPLIT_TITLE_LINE = 30;
+const SPLIT_HOOK_GAP = 4;
+const SPLIT_HOOK_LINE = 21;
 
 export interface DeckCardLayout {
   orientation: 'vertical' | 'horizontal';
@@ -110,25 +150,102 @@ export interface DeckCardLayout {
   artHeight: number;
   /** Fixed card height for the horizontal split card. */
   cardHeight: number | undefined;
+  /** Toss / Save / Cook on one row (roomy spread) instead of two rows. */
+  inlineActions: boolean;
+  titleLines: number;
+  /** undefined = unbounded. */
+  hookLines: number | undefined;
 }
 
+/** Title / hook line caps that fit a fixed-height split card's copy column. */
+function splitCopyLines(cardHeight: number): { titleLines: number; hookLines: number } {
+  let room = cardHeight - SPLIT_COPY_BASE - 2 * SPLIT_TITLE_LINE;
+  let hookLines = 0;
+  while (hookLines < 2 && room >= SPLIT_HOOK_GAP + (hookLines + 1) * SPLIT_HOOK_LINE) hookLines++;
+  if (hookLines > 0) room -= SPLIT_HOOK_GAP + hookLines * SPLIT_HOOK_LINE;
+  return { titleLines: room >= SPLIT_TITLE_LINE ? 3 : 2, hookLines };
+}
+
+/** Estimated height of a split card's copy column at its line caps. */
+export function deckSplitCopyHeight(l: DeckCardLayout): number {
+  const hook = l.hookLines ? SPLIT_HOOK_GAP + l.hookLines * SPLIT_HOOK_LINE : 0;
+  return SPLIT_COPY_BASE + l.titleLines * SPLIT_TITLE_LINE + hook;
+}
+
+/** Masthead → card → hints → every action button, as stacked on entry. */
+export function deckStackHeight(l: DeckCardLayout): number {
+  const card = l.cardHeight ?? l.artHeight + DECK_VERTICAL_COPY_HEIGHT;
+  const actions = l.inlineActions
+    ? DECK_BUTTON_HEIGHT
+    : 2 * DECK_BUTTON_HEIGHT + DECK_ACTION_GAP;
+  return DECK_MASTHEAD_HEIGHT + card + DECK_HINTS_HEIGHT + actions;
+}
+
+/**
+ * Pass the deck's OWN measured surface (the modal sheet), not the window: in
+ * the partially-open Duo the sheet is a ~440 pt half-pane of a 951 pt window.
+ */
 export function deckCardLayout(m: LayoutMetrics): DeckCardLayout {
-  if (m.formFactor === 'expandedLandscape') {
-    // 170 pt for masthead + kept tray (plan) + 90 pt for the swipe hints and
-    // the Toss / Keep / Cook row under the card, so the whole deck fits the
-    // safe height without scrolling (Duo open landscape: 635 → 375).
+  if (m.paneWidths != null) {
+    // Landscape spread (open window or ~652 pt page sheet). 170 pt for
+    // masthead + kept tray (plan) + 90 pt for the swipe hints and the
+    // one-row Toss / Save / Cook actions, so the whole deck fits the safe
+    // height without scrolling (Duo open landscape: 635 → 375).
     const cardHeight = Math.max(340, Math.min(430, m.safeHeight - DECK_CHROME_HEIGHT));
     return {
       orientation: 'horizontal',
       maxWidth: Math.min(780, m.innerWidth),
       artHeight: cardHeight,
       cardHeight,
+      inlineActions: true,
+      titleLines: 3,
+      hookLines: undefined,
     };
   }
   if (m.formFactor === 'expandedPortrait') {
-    return { orientation: 'vertical', maxWidth: 460, artHeight: 330, cardHeight: undefined };
+    return {
+      orientation: 'vertical',
+      maxWidth: 460,
+      artHeight: 330,
+      cardHeight: undefined,
+      inlineActions: false,
+      titleLines: 2,
+      hookLines: undefined,
+    };
+  }
+  if (
+    m.isVeryShort &&
+    m.safeWidth > m.safeHeight &&
+    m.innerWidth >= DECK_SHORT_SPLIT_MIN_WIDTH
+  ) {
+    // Closed Duo rotated (678×466) / phone landscape: a vertical card's art
+    // alone pushes both action rows below the fold. Side-by-side art + copy
+    // sized to what's left once every button sits above the home indicator.
+    // + 8 pt slack under the last button.
+    const chrome =
+      DECK_MASTHEAD_HEIGHT + DECK_HINTS_HEIGHT + 2 * DECK_BUTTON_HEIGHT + DECK_ACTION_GAP;
+    const cardHeight = Math.max(
+      DECK_SHORT_SPLIT_MIN,
+      Math.min(DECK_SHORT_SPLIT_MAX, m.safeHeight - chrome - DECK_ACTION_GAP),
+    );
+    return {
+      orientation: 'horizontal',
+      maxWidth: Math.min(640, m.innerWidth),
+      artHeight: cardHeight,
+      cardHeight,
+      inlineActions: false,
+      ...splitCopyLines(cardHeight),
+    };
   }
   // Standard tall iPhones keep the original 300 pt art.
   const artHeight = m.isVeryShort ? 160 : m.isShort ? 205 : 300;
-  return { orientation: 'vertical', maxWidth: undefined, artHeight, cardHeight: undefined };
+  return {
+    orientation: 'vertical',
+    maxWidth: undefined,
+    artHeight,
+    cardHeight: undefined,
+    inlineActions: false,
+    titleLines: 2,
+    hookLines: undefined,
+  };
 }

@@ -67,11 +67,18 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
   const { tap, press, select } = useHaptics();
   const insets = useSafeAreaInsets();
   // Classify by the presented surface itself (a sheet can be narrower than
-  // the window), never the sheet's width against the window's height.
+  // the window), never the sheet's width against the window's height. The
+  // measured box is the flex:1 surface inside the top/left/right
+  // SafeAreaView (nav + scroll + cook dock), so only the bottom inset still
+  // applies; until it lays out, fall back to the window + insets. The
+  // open-landscape page sheet measures ~652 pt, which still gets the
+  // Ingredients | Moves spread (SPREAD_MIN_WIDTH).
   const [surface, setSurface] = useState({ width: 0, height: 0 });
+  const measured = surface.width > 0 && surface.height > 0;
   const metrics = useLayoutMetrics({
     containerWidth: surface.width,
     containerHeight: surface.height,
+    insets: measured ? { top: 0, left: 0, right: 0, bottom: insets.bottom } : undefined,
   });
   const queryClient = useQueryClient();
   const { data: fetchedRecipe, isLoading, isError, refetch } = useQuery({
@@ -185,97 +192,101 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
     <SafeAreaView
       edges={['top', 'left', 'right']}
       style={styles.root}
-      onLayout={(e) => {
-        const { width, height } = e.nativeEvent.layout;
-        setSurface((prev) =>
-          prev.width === width && prev.height === height ? prev : { width, height },
-        );
-      }}
     >
-      <View style={styles.heroNav} pointerEvents="box-none">
-        <View style={styles.heroNavInner}>
-          <HeroPill onPress={close} accessibilityLabel="Close">
-            <X size={16} color={palette.ink} strokeWidth={2.2} />
-          </HeroPill>
-          <View style={styles.heroNavRight}>
-            <HeroPill
-              onPress={() => {
-                press();
-                toggleSavedRecipe(effectiveRecipeId);
-              }}
-              accessibilityLabel={saved ? 'Unsave recipe' : 'Save recipe'}
-            >
-              <Bookmark
-                size={16}
-                color={palette.ink}
-                fill={saved ? palette.ink : 'transparent'}
-                strokeWidth={1.8}
-              />
-            </HeroPill>
-            <HeroPill onPress={onShare} accessibilityLabel="Share recipe">
-              <Share size={16} color={palette.ink} strokeWidth={1.8} />
-            </HeroPill>
-          </View>
-        </View>
-      </View>
-      <ScrollView
-        style={styles.recipeScroll}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingBottom: spacing.lg,
+      <View
+        style={styles.surface}
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout;
+          setSurface((prev) =>
+            prev.width === width && prev.height === height ? prev : { width, height },
+          );
         }}
       >
-        {isLoading ? (
-          <LoadingState />
-        ) : isError || !recipe ? (
-          <View style={styles.section}>
-            <BodyText>Couldn’t load this recipe. Check your connection and try again.</BodyText>
-            <PolishedButton label="Try again" onPress={() => { void refetch(); }} />
+        <View style={styles.heroNav} pointerEvents="box-none">
+          <View style={styles.heroNavInner}>
+            <HeroPill onPress={close} accessibilityLabel="Close">
+              <X size={16} color={palette.ink} strokeWidth={2.2} />
+            </HeroPill>
+            <View style={styles.heroNavRight}>
+              <HeroPill
+                onPress={() => {
+                  press();
+                  toggleSavedRecipe(effectiveRecipeId);
+                }}
+                accessibilityLabel={saved ? 'Unsave recipe' : 'Save recipe'}
+              >
+                <Bookmark
+                  size={16}
+                  color={palette.ink}
+                  fill={saved ? palette.ink : 'transparent'}
+                  strokeWidth={1.8}
+                />
+              </HeroPill>
+              <HeroPill onPress={onShare} accessibilityLabel="Share recipe">
+                <Share size={16} color={palette.ink} strokeWidth={1.8} />
+              </HeroPill>
+            </View>
           </View>
-        ) : (
-          <RecipeBody
-            completionPanel={recipe.contentStatus === 'proposal' ? (
-              <View style={styles.completionPanel} accessibilityLiveRegion="polite">
-                <BodyText size={16} weight="semi">
-                  {completion.status === 'pending' ? 'Finishing your recipe…' : completionAction === 'fresh-idea' ? 'This dinner idea can’t be finished' : 'This recipe is unfinished'}
-                </BodyText>
-                <BodyText size={14}>
-                  {completion.status === 'pending' ? 'You can close this page and come back when it’s ready.' : completionAction === 'fresh-idea' ? 'Choose a fresh dinner idea to continue. Your saved meals will stay in your plan.' : completion.message ?? (recipe.generationError ? 'We couldn’t finish it. Check your connection and try again.' : 'Finish the recipe to see ingredients and cooking instructions.')}
-                </BodyText>
-                {completionAction === 'fresh-idea' ? (
-                  <PolishedButton label="Find a fresh idea" onPress={findFreshIdea} />
-                ) : completionAction === 'retry' ? (
-                  <PolishedButton label="Retry recipe" onPress={finishRecipe} />
-                ) : null}
-              </View>
-            ) : undefined}
-            recipe={recipe}
-            checkedIds={checkedIds}
-            servings={servings}
-            onServingsChange={(n) => {
-              select();
-              setServings(effectiveRecipeId, n);
-              if (isTodaysPick) setDayServings(todayISO(), n);
-            }}
-            onToggleIngredient={(id) => {
-              select();
-              toggleChecked(effectiveRecipeId, id);
-            }}
-            onAddAll={onAddAllToList}
-            layout={recipeDetailLayout(metrics, recipe.contentStatus === 'proposal')}
+        </View>
+        <ScrollView
+          style={styles.recipeScroll}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingBottom: spacing.lg,
+          }}
+        >
+          {isLoading ? (
+            <LoadingState />
+          ) : isError || !recipe ? (
+            <View style={styles.section}>
+              <BodyText>Couldn’t load this recipe. Check your connection and try again.</BodyText>
+              <PolishedButton label="Try again" onPress={() => { void refetch(); }} />
+            </View>
+          ) : (
+            <RecipeBody
+              completionPanel={recipe.contentStatus === 'proposal' ? (
+                <View style={styles.completionPanel} accessibilityLiveRegion="polite">
+                  <BodyText size={16} weight="semi">
+                    {completion.status === 'pending' ? 'Finishing your recipe…' : completionAction === 'fresh-idea' ? 'This dinner idea can’t be finished' : 'This recipe is unfinished'}
+                  </BodyText>
+                  <BodyText size={14}>
+                    {completion.status === 'pending' ? 'You can close this page and come back when it’s ready.' : completionAction === 'fresh-idea' ? 'Choose a fresh dinner idea to continue. Your saved meals will stay in your plan.' : completion.message ?? (recipe.generationError ? 'We couldn’t finish it. Check your connection and try again.' : 'Finish the recipe to see ingredients and cooking instructions.')}
+                  </BodyText>
+                  {completionAction === 'fresh-idea' ? (
+                    <PolishedButton label="Find a fresh idea" onPress={findFreshIdea} />
+                  ) : completionAction === 'retry' ? (
+                    <PolishedButton label="Retry recipe" onPress={finishRecipe} />
+                  ) : null}
+                </View>
+              ) : undefined}
+              recipe={recipe}
+              checkedIds={checkedIds}
+              servings={servings}
+              onServingsChange={(n) => {
+                select();
+                setServings(effectiveRecipeId, n);
+                if (isTodaysPick) setDayServings(todayISO(), n);
+              }}
+              onToggleIngredient={(id) => {
+                select();
+                toggleChecked(effectiveRecipeId, id);
+              }}
+              onAddAll={onAddAllToList}
+              layout={recipeDetailLayout(metrics, recipe.contentStatus === 'proposal')}
+            />
+          )}
+        </ScrollView>
+
+
+        {recipe && recipe.contentStatus !== 'proposal' ? (
+          <CookDock
+            centered={metrics.formFactor !== 'compact'}
+            bottomInset={insets.bottom}
+            isTodaysPick={isTodaysPick}
+            onCook={onCookTonight}
           />
-        )}
-      </ScrollView>
-
-
-      {recipe && recipe.contentStatus !== 'proposal' ? (
-        <CookDock
-          centered={metrics.formFactor !== 'compact'}
-          bottomInset={insets.bottom}
-          isTodaysPick={isTodaysPick}
-          onCook={onCookTonight}
-        />
-      ) : null}
+        ) : null}
+      </View>
     </SafeAreaView>
   );
 }
@@ -339,11 +350,14 @@ function RecipeBody({
         </Mono>
         <View style={styles.titleRow}>
           <View style={styles.titleCol}>
-            <DisplayText size={34} style={styles.title}>
+            <DisplayText
+              size={layout.titleSize}
+              style={[styles.title, { lineHeight: layout.titleSize + 4 }]}
+            >
               {recipe.title}
             </DisplayText>
             <BrushstrokeUnderline
-              width={200}
+              width={layout.titleUnderline}
               color={palette.accent}
               strokeWidth={2.6}
               style={styles.titleUnderline}
@@ -861,6 +875,7 @@ const EMPTY_CHECKED: Record<string, boolean> = {};
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: palette.background },
+  surface: { flex: 1 },
   recipeScroll: { flex: 1 },
   completionPanel: { margin: spacing.lg, gap: spacing.sm },
   hero: {
@@ -964,7 +979,6 @@ const styles = StyleSheet.create({
   },
   title: {
     letterSpacing: -1,
-    lineHeight: 38,
   },
   titleUnderline: {
     marginTop: 4,

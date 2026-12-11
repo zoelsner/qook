@@ -10,6 +10,10 @@
 // - Expanded modes need BOTH axes to be roomy (>= 500 pt safe height), so a
 //   standard phone in landscape (852×393) and a rotated closed Duo (678×466)
 //   stay `compact`.
+// - A modal measured inside its OWN box can be narrower than its window: the
+//   open-landscape page sheet is ~652 pt wide in a 951 pt window, and the
+//   partially-open sheet sits in a ~440 pt half-pane. Classify that box, not
+//   the window.
 // No React / RN imports so it unit-tests under `bun test`.
 
 export type FormFactor = 'compact' | 'expandedPortrait' | 'expandedLandscape';
@@ -67,7 +71,12 @@ export interface LayoutMetrics {
   hasVerticalRail: boolean;
   railSide: RailSide | null;
   foldAxis: FoldAxis | null;
-  /** Two panes around the physical fold — `expandedLandscape` only. */
+  /**
+   * Two panes around the surface's center — set for any landscape spread
+   * (>= SPREAD_MIN_WIDTH wide, >= EXPANDED_MIN_HEIGHT tall). That covers
+   * every `expandedLandscape` window plus the ~652 pt open-landscape page
+   * sheet, which iOS centers over the fold.
+   */
   paneWidths: PaneWidths | null;
 }
 
@@ -75,6 +84,8 @@ export const DEFAULT_GUTTER = 24;
 export const EXPANDED_MIN_HEIGHT = 500;
 export const EXPANDED_PORTRAIT_MIN_WIDTH = 540;
 export const EXPANDED_LANDSCAPE_MIN_WIDTH = 700;
+/** Narrowest landscape surface that still gets two side-by-side panes. */
+export const SPREAD_MIN_WIDTH = 600;
 // Duo closed column is 334, Split View 337; iPhone 16 Pro is 345.
 export const NARROW_COLUMN_MAX = 338;
 export const SHORT_MAX = 650;
@@ -160,6 +171,8 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
   const formFactor = classifyFormFactor(safeWidth, safeHeight);
   const railSide = resolveRailSide(insets, input.verticalBarEdge, input.isRTL ?? false);
   const hasVerticalRail = railSide != null;
+  const isLandscapeSpread =
+    safeWidth >= SPREAD_MIN_WIDTH && safeHeight >= EXPANDED_MIN_HEIGHT && safeWidth > safeHeight;
 
   let foldAxis: FoldAxis | null = null;
   if (input.hingeStatus !== 'closed') {
@@ -182,10 +195,9 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
     hasVerticalRail,
     railSide,
     foldAxis,
-    paneWidths:
-      formFactor === 'expandedLandscape'
-        ? computePanes(width, insets, gutter, input.hingeStatus)
-        : null,
+    paneWidths: isLandscapeSpread
+      ? computePanes(width, insets, gutter, input.hingeStatus)
+      : null,
   };
 }
 

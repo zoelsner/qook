@@ -14,8 +14,10 @@ const storage = {
 };
 // Load the actual Zustand stores and cleanup service against memory storage.
 // These CommonJS hooks exist only in this standalone verification process.
+// `__esModule` keeps TypeScript 6's `__importDefault` interop from wrapping
+// the mock a second time.
 require.cache[require.resolve('@react-native-async-storage/async-storage')] = {
-  exports: { default: storage },
+  exports: { __esModule: true, default: storage },
 };
 require.extensions['.ts'] = (module, path) => module._compile(compile(readFileSync(path, 'utf8')), path);
 

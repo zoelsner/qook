@@ -60,11 +60,17 @@ export function PolishedButton({
         ]}
       >
         {leadingIcon ? <View style={styles.slot}>{leadingIcon}</View> : null}
+        {/* One line, always: the 54 pt pill can't hold a wrap, and a narrow
+            share (three actions on one row) must never orphan a trailing
+            "→". Shrinks a little before it would wrap. */}
         <BodyText
           weight="semi"
           size={typeScale.bodyLG}
           color={textColor}
           style={styles.label}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
         >
           {label}
         </BodyText>
@@ -139,6 +145,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   label: {
+    flexShrink: 1,
     letterSpacing: 0.1,
     textAlign: 'center',
   },
