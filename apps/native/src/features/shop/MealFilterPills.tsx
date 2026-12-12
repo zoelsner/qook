@@ -6,6 +6,7 @@ import { BodyText } from '../../components/Text';
 import { Vignette } from '../../components/Vignette';
 import { palette } from '../../design';
 import type { SeedMealKey } from '../../lib/assets';
+import { shortMealTitle } from './aggregateIngredients';
 
 /**
  * Spotify-style meal scoping row for the Shop tab (spec
@@ -61,7 +62,7 @@ export function MealFilterPills({
               numberOfLines={1}
               style={styles.pillTitle}
             >
-              {meal.title}
+              {shortMealTitle(meal.title)}
             </BodyText>
           </Pressable>
         );

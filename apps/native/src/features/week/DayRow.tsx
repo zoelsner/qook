@@ -9,7 +9,7 @@ import { ProteinChip } from '../../components/ProteinChip';
 import { palette } from '../../design';
 import { useHaptics } from '../../hooks/useHaptics';
 import { useRecipeArt } from '../../hooks/useRecipeArt';
-import { activePickFor, useWeekPlan } from '../../stores/weekPlan';
+import { activePickFor, canSwapPick, useWeekPlan } from '../../stores/weekPlan';
 import { energyTierColors } from '../../types/energy';
 import { formatDayShort, isToday, type ISODate } from './weekDates';
 import type { SeedMealKey } from '../../lib/assets';
@@ -19,6 +19,13 @@ const WEEK_TIERS: { tier: EnergyTier; minutes: number }[] = [
   { tier: 'after-work', minutes: 30 },
   { tier: 'got-energy', minutes: 45 },
 ];
+
+// Forest numerals on every active tier fill (>= 4.5:1). The stock coral is too
+// light for forest (3.8:1) and too dark for cream (3.1:1), so its active chip
+// steps up to a lighter coral that clears 5.0:1 with forest ink.
+const ACTIVE_CHIP_FILL: Partial<Record<EnergyTier, string>> = {
+  'brain-is-fried': '#F08A80',
+};
 
 export function DayRow({
   date,
@@ -50,6 +57,7 @@ export function DayRow({
   const { weekday } = formatDayShort(date);
   const activeTier = day?.energy;
   const pick = activePickFor(day);
+  const canSwap = canSwapPick(day);
   // Hooks can't be conditional — call unconditionally with the day's pick
   // even though only the TODAY row's Vignette below consumes the result.
   const art = useRecipeArt(pick ?? undefined);
@@ -133,18 +141,21 @@ export function DayRow({
     );
     const actions = (
       <>
-        <Pressable
-          onPress={(event) => {
-            event.stopPropagation();
-            select();
-            swapPick(date);
-          }}
-          hitSlop={10}
-          style={styles.swapBtn}
-          accessibilityLabel="Swap to another pick for this day"
-        >
-          <RefreshCw size={16} color={palette.accentDeep} strokeWidth={2} />
-        </Pressable>
+        {canSwap ? (
+          <Pressable
+            onPress={(event) => {
+              event.stopPropagation();
+              select();
+              swapPick(date);
+            }}
+            hitSlop={10}
+            style={styles.swapBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Swap to another pick for this day"
+          >
+            <RefreshCw size={16} color={palette.accentDeep} strokeWidth={2} />
+          </Pressable>
+        ) : null}
         <ChevronRight size={16} color={palette.textTertiary} strokeWidth={2} />
       </>
     );
@@ -207,7 +218,7 @@ export function DayRow({
       <View style={styles.chips}>
         {WEEK_TIERS.map(({ tier, minutes }) => {
           const active = activeTier === tier;
-          const colors = energyTierColors(tier);
+          const fill = ACTIVE_CHIP_FILL[tier] ?? energyTierColors(tier).text;
           return (
             <Pressable
               key={tier}
@@ -215,7 +226,7 @@ export function DayRow({
               style={[
                 styles.chip,
                 active
-                  ? { backgroundColor: colors.text, borderColor: colors.text }
+                  ? { backgroundColor: fill, borderColor: fill }
                   : styles.chipInactive,
               ]}
               accessibilityRole="button"
@@ -224,7 +235,7 @@ export function DayRow({
             >
               <DisplayText
                 size={19}
-                color={active ? palette.surface : palette.textTertiary}
+                color={active ? palette.primary : palette.textSecondary}
                 style={styles.chipNumber}
               >
                 {minutes}

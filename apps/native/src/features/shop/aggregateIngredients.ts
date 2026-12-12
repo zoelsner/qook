@@ -7,16 +7,19 @@ import {
 import type { ISODate } from '../week/weekDates';
 import type { DayPlan } from '../../stores/weekPlan';
 import { activePickFor } from '../../stores/dayPlanSelection';
+import { parseSimpleQuantity } from '../../lib/scaleQuantity';
 
 export interface ShopItem {
   key: string;
   name: string;
   category: GroceryCategory;
   quantities: string[];   // distinct quantity strings, in insertion order
+  quantityCounts: number[]; // occurrences of each `quantities` entry
   recipeCount: number;    // how many picks referenced this ingredient
   recipeTitles: string[]; // distinct recipe titles, in insertion order
-  // "2 lb" instead of "1 lb + 1 lb" — set only when every occurrence has a
-  // parsed amount and the units agree (no cross-unit conversion attempted).
+  // "2 lb" instead of "1 lb + 1 lb" — set only when every occurrence has an
+  // amount (structured parse, or a plain "4 cloves" quantity) and the units
+  // agree up to singular/plural (no cross-unit conversion attempted).
   summedQuantity?: string;
 }
 
@@ -112,20 +115,30 @@ export function aggregateIngredients(
         ingredient.parsed?.category ?? categorizeIngredient(displayName);
       const quantity = ingredient.quantity?.trim() || '';
 
-      const amount = ingredient.parsed?.quantityAmount;
-      if (typeof amount === 'number' && sums.get(key) !== null) {
+      const parsedAmount = ingredient.parsed?.quantityAmount;
+      const amount =
+        typeof parsedAmount === 'number'
+          ? { amount: parsedAmount, unit: ingredient.parsed?.quantityUnit ?? null }
+          : parseSimpleQuantity(quantity);
+      if (amount && sums.get(key) !== null) {
         const entries = sums.get(key) ?? [];
-        entries.push({ amount, unit: ingredient.parsed?.quantityUnit ?? null });
+        entries.push(amount);
         sums.set(key, entries);
-      } else if (typeof amount !== 'number') {
+      } else if (!amount) {
         sums.set(key, null);
       }
 
       const existing = map.get(key);
 
       if (existing) {
-        if (quantity && !existing.quantities.includes(quantity)) {
-          existing.quantities.push(quantity);
+        if (quantity) {
+          const at = existing.quantities.indexOf(quantity);
+          if (at === -1) {
+            existing.quantities.push(quantity);
+            existing.quantityCounts.push(1);
+          } else {
+            existing.quantityCounts[at] += 1;
+          }
         }
         existing.recipeCount += 1;
         if (!existing.recipeTitles.includes(pick.title)) {
@@ -139,6 +152,7 @@ export function aggregateIngredients(
         name: displayName,
         category,
         quantities: quantity ? [quantity] : [],
+        quantityCounts: quantity ? [1] : [],
         recipeCount: 1,
         recipeTitles: [pick.title],
       });
@@ -152,15 +166,40 @@ export function aggregateIngredients(
   for (const item of items) {
     const entries = sums.get(item.key);
     if (!entries || entries.length < 2) continue;
-    // A bare amount ("2") and an explicit "count" mean the same thing.
-    const units = new Set(entries.map((e) => (e.unit === 'count' ? null : e.unit)));
+    const units = new Set(entries.map((e) => unitKey(e.unit)));
     if (units.size !== 1) continue;
-    const unit = units.values().next().value;
     const total = entries.reduce((sum, e) => sum + e.amount, 0);
+    const unit = displayUnit(entries.map((e) => e.unit), total);
     item.summedQuantity = unit ? `${formatAmount(total)} ${unit}` : formatAmount(total);
   }
 
   return items;
+}
+
+// A bare amount ("2") and an explicit "count" mean the same thing; "clove"
+// and "cloves" are one unit.
+function unitKey(unit: string | null): string | null {
+  const u = unit?.trim().toLowerCase().replace(/\.$/, '') ?? '';
+  if (!u || u === 'count') return null;
+  return singular(u);
+}
+
+function singular(word: string): string {
+  if (/(ch|sh|x|ss)es$/.test(word)) return word.slice(0, -2);
+  if (word.length >= 3 && word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
+  return word;
+}
+
+// Keep the recipe's own wording: a plural form it used when the total is more
+// than one ("15 cloves"), otherwise its singular form ("1 clove", "3 cup").
+function displayUnit(units: (string | null)[], total: number): string | null {
+  const written = units
+    .map((u) => u?.trim() ?? '')
+    .filter((u) => u && u.toLowerCase() !== 'count');
+  if (written.length === 0) return null;
+  const plural = written.find((u) => singular(u.toLowerCase()) !== u.toLowerCase());
+  const single = written.find((u) => singular(u.toLowerCase()) === u.toLowerCase());
+  return total > 1 ? plural ?? single ?? null : single ?? plural ?? null;
 }
 
 // 0.5 → "1/2", 1.5 → "1 1/2"; anything not near a kitchen fraction keeps
@@ -192,8 +231,24 @@ function formatAmount(value: number): string {
 export function formatQuantity(item: ShopItem): string {
   if (item.summedQuantity) return item.summedQuantity;
   if (item.quantities.length === 0) return 'to taste';
-  if (item.quantities.length === 1) return item.quantities[0];
-  const distinct = Array.from(new Set(item.quantities));
-  if (distinct.length === 1) return `${distinct[0]} (×${item.recipeCount})`;
-  return distinct.join(' + ');
+  // Repeated lines that can't sum stay visible ("1 can + 1 can"), never
+  // silently collapse into one.
+  return item.quantities
+    .flatMap((q, i) => Array.from({ length: item.quantityCounts[i] ?? 1 }, () => q))
+    .join(' + ');
+}
+
+// Long dish names make poor filter pills: "Sheet Pan Chicken and Vegetables"
+// → "Sheet Pan Chicken". Only past 20 characters: drop the last " with …"
+// first, then (if still long) the last " and …", never leaving fewer than two
+// words — so "Sweet and Sour Pork with Peppers" stays "Sweet and Sour Pork".
+export function shortMealTitle(title: string): string {
+  let short = title.trim();
+  if (short.length <= 20) return short;
+  for (const joiner of ['with', 'and']) {
+    if (short.length <= 20) break;
+    const m = short.match(new RegExp(`^(.+)\\s+${joiner}\\s+\\S.*$`, 'i'));
+    if (m && m[1].trim().split(/\s+/).length >= 2) short = m[1].trim();
+  }
+  return short;
 }

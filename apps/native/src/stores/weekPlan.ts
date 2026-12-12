@@ -7,10 +7,10 @@ import { recipeForServings } from '../lib/scaleQuantity';
 import { addDaysISO, todayISO, type ISODate } from '../features/week/weekDates';
 
 import { reconcileRecipeSnapshots } from './reconcileRecipeSnapshots';
-import { selectDayRecipe } from './dayPlanSelection';
+import { nextDistinctPickIndex, selectDayRecipe } from './dayPlanSelection';
 import { pruneShopChecks, reconcileShopChecks, toggleShopCheck, type ShopChecked } from './shopChecked';
 import { aggregateIngredients } from '../features/shop/aggregateIngredients';
-export { activePickFor } from './dayPlanSelection';
+export { activePickFor, canSwapPick } from './dayPlanSelection';
 
 const STAGING_TTL_DAYS = 7;
 
@@ -112,8 +112,8 @@ export const useWeekPlan = create<WeekPlanState>()(
 
       swapPick: (date) => {
         const day = get().plan[date];
-        if (!day?.recipes?.length) return;
-        const next = ((day.pickIndex ?? 0) + 1) % day.recipes.length;
+        const next = nextDistinctPickIndex(day);
+        if (next == null || !day?.recipes) return;
         set((state) => ({
           plan: {
             ...state.plan,

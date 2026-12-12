@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Recipe } from '@qook/shared';
 
 import type { ISODate } from '../week/weekDates';
-import { aggregateIngredients, collectShopMeals, formatQuantity } from './aggregateIngredients';
+import { aggregateIngredients, collectShopMeals, formatQuantity, shortMealTitle } from './aggregateIngredients';
 import { recipeForServings } from '../../lib/scaleQuantity';
 
 const TODAY = '2026-07-10' as ISODate;
@@ -270,5 +270,77 @@ describe('aggregateIngredients excludeIds (meal filter pills)', () => {
     const staged = recipe('staged', 'Staged Curry', 'spinach');
 
     expect(aggregateIngredients({}, TODAY, [staged], new Set(['staged']))).toEqual([]);
+  });
+});
+
+function plainRecipe(id: string, item: string, quantity: string): Recipe {
+  return {
+    id,
+    title: `Plain ${id}`,
+    ingredients: [{ title: 'main', items: [{ item, quantity }] }],
+  } as Recipe;
+}
+
+describe('summing plain quantity text', () => {
+  test('clove and cloves sum into one countable total', () => {
+    const items = aggregateIngredients({}, TODAY, [
+      plainRecipe('a', 'garlic', '4 cloves'),
+      plainRecipe('b', 'garlic', '2 cloves'),
+      plainRecipe('c', 'garlic', '3 cloves'),
+      plainRecipe('d', 'garlic', '6 cloves'),
+    ]);
+    expect(formatQuantity(items[0])).toBe('15 cloves');
+  });
+
+  test('singular and plural forms agree, and the total takes the plural', () => {
+    const items = aggregateIngredients({}, TODAY, [
+      plainRecipe('a', 'garlic', '1 clove'),
+      plainRecipe('b', 'garlic', '3 cloves'),
+    ]);
+    expect(formatQuantity(items[0])).toBe('4 cloves');
+  });
+
+  test('two bare "1" lime lines sum instead of collapsing to one', () => {
+    const items = aggregateIngredients({}, TODAY, [
+      plainRecipe('a', 'lime', '1'),
+      plainRecipe('b', 'lime', '1'),
+    ]);
+    expect(formatQuantity(items[0])).toBe('2');
+  });
+
+  test('repeated lines that cannot sum are all kept', () => {
+    const items = aggregateIngredients({}, TODAY, [
+      plainRecipe('a', 'garlic', '4 cloves, grated'),
+      plainRecipe('b', 'garlic', '4 cloves, grated'),
+    ]);
+    expect(formatQuantity(items[0])).toBe('4 cloves, grated + 4 cloves, grated');
+  });
+
+  test('different plain units stay joined, never converted', () => {
+    const items = aggregateIngredients({}, TODAY, [
+      plainRecipe('a', 'cilantro', '1 bunch'),
+      plainRecipe('b', 'cilantro', '2 tbsp'),
+    ]);
+    expect(formatQuantity(items[0])).toBe('1 bunch + 2 tbsp');
+  });
+});
+
+describe('shortMealTitle', () => {
+  test('trims a trailing "and …" from long titles', () => {
+    expect(shortMealTitle('Sheet Pan Chicken and Vegetables')).toBe('Sheet Pan Chicken');
+  });
+  test('trims a trailing "with …" from long titles', () => {
+    expect(shortMealTitle('Miso Salmon with Sesame Greens')).toBe('Miso Salmon');
+  });
+  test('leaves short titles whole', () => {
+    expect(shortMealTitle('Rice and Beans')).toBe('Rice and Beans');
+  });
+  test('trims at the last joiner, never inside a dish name', () => {
+    expect(shortMealTitle('Sweet and Sour Pork with Peppers')).toBe('Sweet and Sour Pork');
+    expect(shortMealTitle('Salt and Pepper Shrimp with Rice')).toBe('Salt and Pepper Shrimp');
+    expect(shortMealTitle('Mac and Cheese with Broccoli')).toBe('Mac and Cheese');
+  });
+  test('leaves long titles without a joiner whole', () => {
+    expect(shortMealTitle('Thai Turkey Lettuce Wraps')).toBe('Thai Turkey Lettuce Wraps');
   });
 });

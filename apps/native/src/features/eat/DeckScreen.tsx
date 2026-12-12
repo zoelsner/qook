@@ -749,7 +749,7 @@ export function DeckCard({
         </Animated.View>
       </GestureDetector>
 
-      <SwipeHints />
+      <SwipeHints flat={layout.inlineActions} />
 
       {onCookTonight && layout.inlineActions ? (
         // A landscape spread has room for all three actions on one row; the
@@ -823,21 +823,23 @@ const DEFAULT_CARD_LAYOUT: DeckCardLayout = {
 };
 
 // Swipe-direction hints under the card: an arrow arcing down-left for toss,
-// down-right for keep, in the decision colors at whisper volume.
-function SwipeHints() {
+// down-right for save, in the decision colors at whisper volume. Wide cards
+// carry their actions inline, so the arrows run flat instead of pointing
+// down into the Cook button.
+function SwipeHints({ flat = false }: { flat?: boolean }) {
   return (
     <View style={styles.hintRow}>
       <View style={styles.hintSide}>
         <Svg width={44} height={20} viewBox="0 0 44 20">
           <Path
-            d="M40 3 Q22 18 6 10"
+            d={flat ? 'M40 10 L6 10' : 'M40 3 Q22 18 6 10'}
             stroke={palette.accentDeep}
             strokeWidth={1.4}
             strokeLinecap="round"
             fill="none"
           />
           <Path
-            d="M11 10.1 L6 10 L9.1 13.9"
+            d={flat ? 'M10 6 L6 10 L10 14' : 'M11 10.1 L6 10 L9.1 13.9'}
             stroke={palette.accentDeep}
             strokeWidth={1.4}
             strokeLinecap="round"
@@ -851,18 +853,18 @@ function SwipeHints() {
       </View>
       <View style={styles.hintSide}>
         <Mono size={9} color={palette.affirm}>
-          keep
+          swipe to save
         </Mono>
         <Svg width={44} height={20} viewBox="0 0 44 20">
           <Path
-            d="M4 3 Q22 18 38 10"
+            d={flat ? 'M4 10 L38 10' : 'M4 3 Q22 18 38 10'}
             stroke={palette.affirm}
             strokeWidth={1.4}
             strokeLinecap="round"
             fill="none"
           />
           <Path
-            d="M33 10.1 L38 10 L34.9 13.9"
+            d={flat ? 'M34 6 L38 10 L34 14' : 'M33 10.1 L38 10 L34.9 13.9'}
             stroke={palette.affirm}
             strokeWidth={1.4}
             strokeLinecap="round"

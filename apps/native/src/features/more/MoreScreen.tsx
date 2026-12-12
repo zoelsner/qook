@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -303,7 +304,7 @@ export function MoreScreen() {
         },
         {
           label: 'Saved recipes',
-          subtitle: "Recipes you've hearted",
+          subtitle: "Recipes you've bookmarked",
           kicker: 'saved',
           onPress: () => {
             press();
@@ -444,6 +445,12 @@ export function MoreScreen() {
   ];
 
   const version = Constants.expoConfig?.version ?? '0.0.0';
+  const build =
+    Constants.platform?.ios?.buildNumber ??
+    Constants.nativeBuildVersion ??
+    Constants.expoConfig?.ios?.buildNumber;
+  // Which JS is running: the OTA update id, or the bundle embedded in the build.
+  const bundle = Updates.updateId ? Updates.updateId.slice(0, 8) : 'embedded';
   const apiMode = (Constants.expoConfig?.extra?.apiMode as string) ?? 'mock';
 
   return (
@@ -477,8 +484,9 @@ export function MoreScreen() {
       ))}
 
       <View style={styles.footer}>
-        <Mono size={10} color={palette.textTertiary}>
-          qook · v{version}
+        <Mono size={10} color={palette.textSecondary} style={styles.footerText}>
+          Qook {version}
+          {build ? ` (${build})` : null} · {bundle}
           {__DEV__ ? ` · ${apiMode}` : null}
         </Mono>
       </View>
@@ -579,5 +587,9 @@ const styles = StyleSheet.create({
     marginTop: spacing.xl,
     alignItems: 'center',
     paddingVertical: spacing.sm,
+  },
+  // Case-faithful: the OTA id is a hex hash, not a kicker.
+  footerText: {
+    textTransform: 'none',
   },
 });

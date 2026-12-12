@@ -53,15 +53,16 @@ export const shadowSavePill: ShadowStyle = Platform.select({
   default: {},
 })!;
 
-// Filled forest CTA — the big "Cook tonight" button
+// Filled forest CTA — the big "Cook tonight" button. A crisp grounded shadow,
+// not a broad rust haze bleeding into nearby rules and helper copy.
 export const shadowCtaPrimary: ShadowStyle = Platform.select({
   ios: {
     shadowColor: '#A85539',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.22,
-    shadowRadius: 32,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.10,
+    shadowRadius: 12,
   },
-  android: { elevation: 10 },
+  android: { elevation: 4 },
   default: {},
 })!;
 

@@ -50,7 +50,7 @@ function toGroceryItem(item: ShopItem): GroceryItem {
     canonicalKey: item.key,
     name: item.name,
     quantityText:
-      item.summedQuantity ?? (item.quantities.join(' + ') || undefined),
+      (item.summedQuantity || item.quantities.length > 0) ? formatQuantity(item) : undefined,
     category: item.category,
     checked: false,
     source: 'recipe_import',
@@ -146,12 +146,6 @@ export function ShopScreen() {
   }, [items]);
 
   const totalItems = items.length;
-  const recipeTitles = useMemo(() => {
-    const titles = new Set<string>();
-    for (const item of items) item.recipeTitles.forEach((t) => titles.add(t));
-    return titles;
-  }, [items]);
-  const recipeCount = recipeTitles.size;
   const remaining = items.filter((i) => !checked[i.key]).length;
   const uncheckedGrocery = useMemo(
     () => items.filter((i) => !checked[i.key]).map(toGroceryItem),
@@ -196,7 +190,7 @@ export function ShopScreen() {
       <View style={styles.masthead}>
         <DisplayText size={20} color={palette.ink}>qook</DisplayText>
         <Mono size={10} color={palette.textSecondary}>
-          {totalItems} items · {recipeCount} {recipeCount === 1 ? 'recipe' : 'recipes'}
+          {remaining} left · {meals.length} {meals.length === 1 ? 'recipe' : 'recipes'}
         </Mono>
       </View>
       <View style={styles.mastheadRule} />
@@ -461,6 +455,9 @@ function ShopRow({
   onToggle: () => void;
 }) {
   const quantity = formatQuantity(item);
+  // Bind each amount to its unit ("6 cloves") so a narrow column breaks only
+  // between parts, never stranding a unit word on its own line.
+  const displayQuantity = quantity.replace(/([\d⅛¼⅓⅜½⅝⅔¾⅞]) (?=[^\s+])/g, '$1\u00A0');
 
   return (
     <Pressable
@@ -487,7 +484,7 @@ function ShopRow({
         color={checked ? palette.textTertiary : palette.textSecondary}
         style={styles.rowQty}
       >
-        {quantity}
+        {displayQuantity}
       </Mono>
     </Pressable>
   );
