@@ -401,7 +401,9 @@ function HeroPopulated({
             <ItalicText
               size={15}
               color={palette.textSecondary}
-              numberOfLines={2}
+              // The split spread's title column is tall beside its plate:
+              // a third line lets a two-sentence hook finish its thought.
+              numberOfLines={layout.split ? 3 : 2}
               style={styles.heroHook}
             >
               {pick.hook}
@@ -489,17 +491,9 @@ function MorePicks({
   return (
     <View>
       {flush ? null : <View style={{ height: spacing.xl }} />}
-      <View style={styles.sectionDivider}>
-        <View style={styles.sectionRule} />
-        <Mono size={10} bold color={palette.accentDeep}>
-          SWAP TONIGHT&rsquo;S PICK
-        </Mono>
-        <View style={styles.sectionRule} />
-      </View>
-      <View style={{ height: spacing.sm }} />
-      <ItalicText size={14} style={styles.heroAside}>
-        Not feeling it? Tap a dish to trade.
-      </ItalicText>
+      <Mono size={10} bold color={palette.accentDeep}>
+        SWAP TONIGHT&rsquo;S PICK
+      </Mono>
       <View style={{ height: spacing.sm }} />
       <View style={columns === 2 ? styles.pickGrid : null}>
         {picks.map(({ recipe, idx }) => (
@@ -815,7 +809,9 @@ function UpcomingCard({
       {pick ? (
         <>
           <Vignette
-            size={64}
+            // Duo open portrait: a smaller plate lifts all three titles
+            // clear of the resting tab capsule.
+            size={fill ? 50 : 64}
             localKey={art?.localImageKey as SeedMealKey | undefined}
             remoteUrl={art?.heroImageUrl}
             blurhash={art?.blurhash}
@@ -1037,25 +1033,18 @@ const styles = StyleSheet.create({
   proteinDisclaimer: {
     marginTop: 6,
   },
-  sectionDivider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  sectionRule: {
-    flex: 1,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: palette.statRuleColor,
-  },
+  // Top-aligned so neighbouring swap rows keep their titles on one line
+  // regardless of whether a title wraps.
   menuRowPress: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: spacing.md,
     paddingVertical: 6,
   },
   menuRowCopy: {
     flex: 1,
     gap: 3,
+    paddingTop: spacing.sm + 2,
   },
   upcomingCard: {
     width: 132,
@@ -1068,6 +1057,7 @@ const styles = StyleSheet.create({
   upcomingCardFill: {
     width: undefined,
     flex: 1,
+    padding: spacing.sm,
   },
   upcomingGrid: {
     flexDirection: 'row',

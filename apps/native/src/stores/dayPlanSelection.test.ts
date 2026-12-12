@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Recipe } from '@qook/shared';
-import { activePickFor, selectDayRecipe, selectedDayServings } from './dayPlanSelection';
+import { activePickFor, canSwapPick, nextDistinctPickIndex, selectDayRecipe, selectedDayServings } from './dayPlanSelection';
 import { reconcileRecipeSnapshots } from './reconcileRecipeSnapshots';
 import { aggregateIngredients, collectShopMeals } from '../features/shop/aggregateIngredients';
 
@@ -55,5 +55,33 @@ describe('selected day portions', () => {
     expect(selectedDayServings(returned, base.id)).toBe(2);
     expect(selectedDayServings(returned, other.id)).toBeUndefined();
     expect(activePickFor(returned)?.servings).toBe(2);
+  });
+});
+
+describe('swap affordance', () => {
+  const a = { ...base, id: 'a' } as Recipe;
+  const b = { ...base, id: 'b' } as Recipe;
+  const c = { ...base, id: 'c' } as Recipe;
+
+  test('one choice offers no swap', () => {
+    const day = { recipes: [a], pickIndex: 0 };
+    expect(canSwapPick(day)).toBe(false);
+    expect(nextDistinctPickIndex(day)).toBe(null);
+    expect(canSwapPick(undefined)).toBe(false);
+  });
+
+  test('duplicate snapshots of one dish offer no swap', () => {
+    expect(canSwapPick({ recipes: [a, a], pickIndex: 0 })).toBe(false);
+  });
+
+  test('two choices swap back and forth', () => {
+    expect(canSwapPick({ recipes: [a, b], pickIndex: 0 })).toBe(true);
+    expect(nextDistinctPickIndex({ recipes: [a, b], pickIndex: 0 })).toBe(1);
+    expect(nextDistinctPickIndex({ recipes: [a, b], pickIndex: 1 })).toBe(0);
+  });
+
+  test('three choices cycle and skip a duplicate of the current dish', () => {
+    expect(nextDistinctPickIndex({ recipes: [a, b, c], pickIndex: 2 })).toBe(0);
+    expect(nextDistinctPickIndex({ recipes: [a, a, c], pickIndex: 0 })).toBe(2);
   });
 });

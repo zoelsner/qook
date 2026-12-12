@@ -4,6 +4,7 @@ import {
   ScrollView,
   Share as RNShare,
   StyleSheet,
+  Text,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,7 +43,7 @@ import {
   IconPill,
   IconCookingSteam,
 } from '../../components/painted';
-import { X, Bookmark, Share, Minus, Plus } from 'lucide-react-native';
+import { X, Bookmark, Share, Minus, Plus, ChevronDown, ChevronRight, ArrowDown } from 'lucide-react-native';
 import { fontFamily, palette, spacing, typeScale } from '../../design';
 import { ENERGY_TIER_SUBTITLE } from '../../types/energy';
 import { api } from '../../services/api';
@@ -192,6 +193,22 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
     ? recipeDetailLayout(metrics, recipe.contentStatus === 'proposal')
     : null;
 
+  // Already tonight's pick: the dock stops restating status. Single-column
+  // postures get a live "Jump to Step 1"; the cookbook spread already shows
+  // Step 1 on the right page, so its dock goes away entirely.
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [methodY, setMethodY] = useState<number | null>(null);
+  const jumpToMethod = () => {
+    if (methodY == null) return;
+    tap();
+    scrollRef.current?.scrollTo({ y: methodY, animated: true });
+  };
+  const hasSteps = (recipe?.steps.length ?? 0) > 0;
+  const showCookDock =
+    recipe != null &&
+    recipe.contentStatus !== 'proposal' &&
+    (!isTodaysPick || (!detailLayout?.split && hasSteps));
+
   return (
     <SafeAreaView
       edges={['top', 'left', 'right']}
@@ -211,6 +228,20 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
             <HeroPill onPress={close} accessibilityLabel="Close">
               <X size={16} color={palette.ink} strokeWidth={2.2} />
             </HeroPill>
+            {isTodaysPick ? (
+              <View style={styles.tonightBadgeWrap} pointerEvents="none">
+                <View
+                  style={styles.tonightBadge}
+                  accessible
+                  accessibilityLabel="Cooking tonight"
+                >
+                  <View style={styles.tonightBadgeDot} />
+                  <Mono size={10} bold color={palette.ink}>
+                    TONIGHT
+                  </Mono>
+                </View>
+              </View>
+            ) : null}
             <View style={styles.heroNavRight}>
               <HeroPill
                 onPress={() => {
@@ -233,10 +264,12 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
           </View>
         </View>
         <ScrollView
+          ref={scrollRef}
           style={styles.recipeScroll}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
-            paddingBottom: spacing.lg,
+            // With no dock below, the scroll content clears the home indicator itself.
+            paddingBottom: spacing.lg + (showCookDock ? 0 : insets.bottom),
           }}
         >
           {isLoading && !recipe ? (
@@ -277,17 +310,18 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
               }}
               onAddAll={onAddAllToList}
               layout={detailLayout!}
+              onMethodLayout={setMethodY}
             />
           )}
         </ScrollView>
 
 
-        {recipe && recipe.contentStatus !== 'proposal' ? (
+        {showCookDock ? (
           <CookDock
             centered={metrics.formFactor !== 'compact' || Boolean(detailLayout?.split)}
             bottomInset={insets.bottom}
-            isTodaysPick={isTodaysPick}
-            onCook={onCookTonight}
+            mode={isTodaysPick ? 'jump' : 'cook'}
+            onPress={isTodaysPick ? jumpToMethod : onCookTonight}
           />
         ) : null}
       </View>
@@ -304,6 +338,7 @@ function RecipeBody({
   onToggleIngredient,
   onAddAll,
   layout,
+  onMethodLayout,
 }: {
   completionPanel?: React.ReactNode;
   recipe: Recipe;
@@ -313,7 +348,9 @@ function RecipeBody({
   onToggleIngredient: (id: string) => void;
   onAddAll: () => void;
   layout: RecipeDetailLayout;
+  onMethodLayout?: (y: number) => void;
 }) {
+  const [timelineOpen, setTimelineOpen] = useState(false);
   const ingredientCount = recipe.contentStatus === 'proposal' ? recipe.proposalIngredients?.length ?? 0 : recipe.ingredients.reduce(
     (acc, group) => acc + group.items.length,
     0
@@ -468,6 +505,11 @@ function RecipeBody({
                 <DisplayText size={20} style={styles.stepTitle} accessibilityRole="header">
                   {section.title}
                 </DisplayText>
+                {section.steps.length === 1 && section.steps[0].durationMin ? (
+                  <Mono size={11} color={palette.textSecondary}>
+                    ~{section.steps[0].durationMin} min
+                  </Mono>
+                ) : null}
               </View>
               <View style={{ height: spacing.xs }} />
               <BodyText size={13} color={palette.textSecondary}>
@@ -480,12 +522,14 @@ function RecipeBody({
                 return (
                   <View key={si} style={styles.substepRow} accessible
                     accessibilityLabel={stepAccessibilityLabel(number, step.instruction, step.durationMin)}>
-                    <View style={styles.substepHeader}>
-                      <Mono size={11} bold color={palette.accentDeep}>Step {number}</Mono>
-                      {step.durationMin ? (
-                        <Mono size={11} color={palette.textSecondary}>~{step.durationMin} min</Mono>
-                      ) : null}
-                    </View>
+                    {section.steps.length > 1 ? (
+                      <View style={styles.substepHeader}>
+                        <Mono size={11} bold color={palette.accentDeep}>Step {number}</Mono>
+                        {step.durationMin ? (
+                          <Mono size={11} color={palette.textSecondary}>~{step.durationMin} min</Mono>
+                        ) : null}
+                      </View>
+                    ) : null}
                     {lead ? <BodyText size={16} weight="semi" color={palette.ink}>{lead}</BodyText> : null}
                     {rest ? <BodyText size={16} color={palette.ink}>{rest}</BodyText> : null}
                   </View>
@@ -503,13 +547,24 @@ function RecipeBody({
 
       {recipe.timeline.length > 0 ? (
         <View style={styles.section}>
-          <View style={styles.sectionHeaderRow}>
-            <Mono size={10} bold color={palette.accentDeep}>
-              timeline
-            </Mono>
-          </View>
-          <View style={{ height: spacing.sm }} />
-          <View>
+          <Pressable
+            onPress={() => setTimelineOpen((open) => !open)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: timelineOpen }}
+            hitSlop={6}
+            style={styles.timelineToggle}
+          >
+            {timelineOpen ? (
+              <ChevronDown size={14} color={palette.primary} strokeWidth={2.2} />
+            ) : (
+              <ChevronRight size={14} color={palette.primary} strokeWidth={2.2} />
+            )}
+            <BodyText size={13} weight="semi" color={palette.primary}>
+              {timelineOpen ? 'Hide cooking timeline' : 'Show cooking timeline'}
+            </BodyText>
+          </Pressable>
+          {timelineOpen ? (
+          <View style={{ marginTop: spacing.sm }}>
             {recipe.timeline.map((item, idx) => (
               <View key={idx} style={styles.timelineRow}>
                 <View style={styles.timelineTick}>
@@ -528,6 +583,7 @@ function RecipeBody({
               </View>
             ))}
           </View>
+          ) : null}
         </View>
       ) : null}
 
@@ -589,7 +645,12 @@ function RecipeBody({
       {stats}
       {completionPanel}
       {ingredients}
-      <View style={layout.compactHeader ? styles.readableColumn : null}>{method}</View>
+      <View
+        style={layout.compactHeader ? styles.readableColumn : null}
+        onLayout={(e) => onMethodLayout?.(Math.round(e.nativeEvent.layout.y))}
+      >
+        {method}
+      </View>
     </View>
   );
 }
@@ -659,15 +720,12 @@ function ServesStepperRow({
 }) {
   return (
     <View style={styles.servesRow}>
-      <BodyText size={16} weight="medium" color={palette.ink}>
+      <BodyText size={15} weight="medium" color={palette.ink}>
         Serves
       </BodyText>
-      <BodyText
-        style={styles.servesLeader}
-        numberOfLines={1}
-      >
+      <Text style={styles.servesLeader} numberOfLines={1} ellipsizeMode="clip">
         {'·'.repeat(80)}
-      </BodyText>
+      </Text>
       <View style={styles.stepper}>
         <Pressable
           hitSlop={8}
@@ -788,15 +846,16 @@ function HeroPill({
 
 function CookDock({
   bottomInset,
-  isTodaysPick,
-  onCook,
+  mode,
+  onPress,
   centered = false,
 }: {
   bottomInset: number;
-  isTodaysPick: boolean;
-  onCook: () => void;
+  mode: 'cook' | 'jump';
+  onPress: () => void;
   centered?: boolean;
 }) {
+  const label = mode === 'jump' ? 'Jump to Step 1' : 'Cook tonight';
   return (
     <View
       style={[
@@ -806,14 +865,16 @@ function CookDock({
       ]}
     >
       {glassAvailable ? (
-        <GlassCookButton isTodaysPick={isTodaysPick} onCook={onCook} />
+        <GlassCookButton mode={mode} label={label} onPress={onPress} />
       ) : (
         <PolishedButton
-          label={isTodaysPick ? "Cooking tonight ✓" : 'Cook tonight'}
+          label={label}
           tone="forest"
-          onPress={onCook}
-          leadingIcon={isTodaysPick ? undefined : <IconCookingSteam />}
-          disabled={isTodaysPick}
+          onPress={onPress}
+          leadingIcon={mode === 'cook' ? <IconCookingSteam /> : undefined}
+          trailingIcon={
+            mode === 'jump' ? <ArrowDown size={14} color={palette.surface} strokeWidth={2.2} /> : undefined
+          }
           style={styles.cookCta}
         />
       )}
@@ -824,48 +885,52 @@ function CookDock({
 // Prominent tinted glass CTA — Apple's "prominent" glass is a near-opaque
 // tint so the primary action doesn't wash out over the scrolling recipe
 // body. Same sibling structure as HeroPill: GlassView absolute-fill under
-// the Pressable, wrapper carries the rounding + overflow hidden. The
-// "cooking tonight" state is expressed via a muted tint + dimmed label
-// instead of opacity, since opacity on the GlassView (or an ancestor of it)
-// breaks glass rendering.
+// the Pressable, wrapper carries the rounding + overflow hidden. Never put
+// opacity on the GlassView (or an ancestor of it) — it breaks glass rendering.
 function GlassCookButton({
-  isTodaysPick,
-  onCook,
+  mode,
+  label,
+  onPress,
 }: {
-  isTodaysPick: boolean;
-  onCook: () => void;
+  mode: 'cook' | 'jump';
+  label: string;
+  onPress: () => void;
 }) {
   return (
     <View style={styles.cookCtaGlassWrap}>
       <GlassView
         glassEffectStyle="regular"
-        tintColor={isTodaysPick ? 'rgba(95, 112, 87, 0.55)' : 'rgba(195, 106, 72, 0.85)'}
+        tintColor={mode === 'jump' ? 'rgba(42, 58, 38, 0.85)' : 'rgba(195, 106, 72, 0.85)'}
         isInteractive
         style={StyleSheet.absoluteFill}
       />
       <Pressable
-        onPress={onCook}
-        disabled={isTodaysPick}
+        onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={isTodaysPick ? 'Cooking tonight' : 'Cook tonight'}
+        accessibilityLabel={label}
         style={({ pressed }) => [
           styles.cookCtaGlassPressable,
-          pressed && !isTodaysPick ? { transform: [{ scale: 0.985 }] } : null,
+          pressed ? { transform: [{ scale: 0.985 }] } : null,
         ]}
       >
-        {isTodaysPick ? null : (
+        {mode === 'cook' ? (
           <View style={styles.slot}>
             <IconCookingSteam />
           </View>
-        )}
+        ) : null}
         <BodyText
           weight="semi"
           size={typeScale.bodyLG}
-          color={isTodaysPick ? 'rgba(255, 252, 246, 0.75)' : palette.surface}
+          color={palette.surface}
           style={styles.cookCtaGlassLabel}
         >
-          {isTodaysPick ? "Cooking tonight ✓" : 'Cook tonight'}
+          {label}
         </BodyText>
+        {mode === 'jump' ? (
+          <View style={styles.slot}>
+            <ArrowDown size={14} color={palette.surface} strokeWidth={2.2} />
+          </View>
+        ) : null}
       </Pressable>
     </View>
   );
@@ -954,6 +1019,31 @@ const styles = StyleSheet.create({
   heroNavRight: {
     flexDirection: 'row',
     gap: 10,
+  },
+  // Centered over the nav row, independent of the uneven pill clusters.
+  tonightBadgeWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: spacing.sm,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tonightBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: palette.well,
+  },
+  tonightBadgeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: palette.accent,
   },
   glassHeroPillWrap: {
     width: 40,
@@ -1086,6 +1176,14 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
     flexWrap: 'wrap',
     gap: spacing.sm,
+  },
+  timelineToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 4,
   },
   timelineRow: {
     flexDirection: 'row',

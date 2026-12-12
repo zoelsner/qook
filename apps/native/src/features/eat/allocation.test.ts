@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Recipe } from '@qook/shared';
 import type { ISODate } from '../week/weekDates';
-import { allocationWrites, benchNoticeCopy, tierMismatch, allocateKeeps, shortTitle, dayChipState } from './allocation';
+import { allocationWrites, benchNoticeCopy, tierMismatch, allocateKeeps, shortTitle, dayChipState, partitionDayStates, placedCount, allocationDoneLabel } from './allocation';
 
 function r(id: string): Recipe {
   return { id, title: `Dish ${id}` } as Recipe;
@@ -141,5 +141,38 @@ describe('benchNoticeCopy', () => {
   test('singular and plural', () => {
     expect(benchNoticeCopy(1)).toBe('1 extra saved to your bench — tap a night to use it.');
     expect(benchNoticeCopy(3)).toBe('3 extras saved to your bench — tap a night to use them.');
+  });
+});
+
+describe('partitionDayStates', () => {
+  const states = [
+    { kind: 'free' as const, date: '2026-07-14' as ISODate },
+    { kind: 'planned' as const, date: '2026-07-15' as ISODate },
+    { kind: 'claimed' as const, date: '2026-07-16' as ISODate },
+    { kind: 'free' as const, date: '2026-07-17' as ISODate },
+  ];
+
+  test('free nights are open; planned and claimed nights go behind Replace', () => {
+    const { open, replace } = partitionDayStates(states, null);
+    expect(open.map((s) => s.date)).toEqual(['2026-07-14', '2026-07-17']);
+    expect(replace.map((s) => s.date)).toEqual(['2026-07-15', '2026-07-16']);
+  });
+
+  test("a taken night chosen for this keep stays up front, in day order", () => {
+    const { open, replace } = partitionDayStates(states, '2026-07-15' as ISODate);
+    expect(open.map((s) => s.date)).toEqual(['2026-07-14', '2026-07-15', '2026-07-17']);
+    expect(replace.map((s) => s.date)).toEqual(['2026-07-16']);
+  });
+});
+
+describe('Done progress', () => {
+  test('counts only dated keeps', () => {
+    expect(placedCount({ 0: '2026-07-14' as ISODate, 1: null, 2: '2026-07-15' as ISODate })).toBe(2);
+    expect(placedCount({})).toBe(0);
+  });
+
+  test('labels the dock with live progress', () => {
+    expect(allocationDoneLabel(0)).toBe('Done');
+    expect(allocationDoneLabel(2)).toBe('Done · 2 placed');
   });
 });

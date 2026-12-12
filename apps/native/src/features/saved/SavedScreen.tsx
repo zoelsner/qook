@@ -10,6 +10,7 @@ import { BodyText, Mono } from '../../components/Text';
 import { Vignette } from '../../components/Vignette';
 import { palette, spacing } from '../../design';
 import { useHaptics } from '../../hooks/useHaptics';
+import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
 import { api } from '../../services/api';
 import { useWeekPlan } from '../../stores/weekPlan';
 import type { SeedMealKey } from '../../lib/assets';
@@ -19,6 +20,10 @@ export function SavedScreen() {
   const router = useRouter();
   const { press } = useHaptics();
   const savedRecipeIds = useWeekPlan((state) => state.savedRecipeIds);
+  const { formFactor } = useLayoutMetrics();
+  // Wide surfaces get a two-column shelf instead of settings-like full rows.
+  const shelf = formFactor === 'expandedPortrait' || formFactor === 'expandedLandscape';
+  const count = savedRecipeIds.length;
 
   const queries = useQueries({
     queries: savedRecipeIds.map((id) => ({
@@ -41,27 +46,21 @@ export function SavedScreen() {
   return (
     <ScreenShell horizontalPadding={24} maxWidth="prose">
       <SettingsHeader
-        kicker="saved"
+        kicker={count > 0 ? `${count} ${count === 1 ? 'recipe' : 'recipes'}` : 'saved recipes'}
         title="Saved"
-        subtitle="hearted recipes"
         underlineWidth={140}
       />
 
-      <View style={{ height: spacing.md }} />
-      <BodyText size={15} color={palette.textSecondary} weight="medium">
-        Recipes you&apos;ve hearted. Tap one to cook it again.
-      </BodyText>
-
       <View style={{ height: spacing.lg }} />
 
-      {savedRecipeIds.length === 0 ? (
+      {count === 0 ? (
         <View style={styles.emptyState}>
           <Mono size={10} bold color={palette.accentDeep}>
             NOTHING SAVED YET
           </Mono>
           <View style={{ height: spacing.sm }} />
           <BodyText size={14} color={palette.textSecondary} weight="medium" style={styles.emptyBody}>
-            Tap the heart on any recipe to keep it here.
+            Tap the bookmark on any recipe to keep it here.
           </BodyText>
         </View>
       ) : isLoading ? (
@@ -69,17 +68,17 @@ export function SavedScreen() {
           <RingSpinner size={32} />
         </View>
       ) : (
-        <View style={styles.list}>
+        <View style={[styles.list, shelf ? styles.shelf : null]}>
           {recipes.map((recipe) => (
             <Pressable
               key={recipe.id}
               onPress={() => onOpenRecipe(recipe.id)}
-              style={styles.row}
+              style={[styles.row, shelf ? styles.shelfCell : null]}
               accessibilityRole="button"
               accessibilityLabel={recipe.title}
             >
               <Vignette
-                size={52}
+                size={shelf ? 60 : 52}
                 localKey={recipe.localImageKey as SeedMealKey | undefined}
                 remoteUrl={recipe.heroImageUrl}
                 blurhash={recipe.blurhash}
@@ -87,7 +86,7 @@ export function SavedScreen() {
                 title={recipe.title}
               />
               <View style={styles.rowText}>
-                <BodyText size={14} weight="semi" color={palette.ink} numberOfLines={2}>
+                <BodyText size={shelf ? 15 : 14} weight="semi" color={palette.ink} numberOfLines={2}>
                   {recipe.title}
                 </BodyText>
                 <Mono size={10} color={palette.textSecondary} numberOfLines={1}>
@@ -116,6 +115,15 @@ const styles = StyleSheet.create({
   },
   list: {
     gap: spacing.sm,
+  },
+  shelf: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: spacing.sm,
+  },
+  shelfCell: {
+    width: '48.5%',
   },
   row: {
     flexDirection: 'row',

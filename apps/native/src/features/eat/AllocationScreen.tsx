@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import type { EnergyTier, Recipe } from '@qook/shared';
 
 import { ScreenShell } from '../../components/ScreenShell';
@@ -13,7 +14,16 @@ import { useHaptics } from '../../hooks/useHaptics';
 import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
 import { useGenerationSession } from '../../stores/generationSession';
 import { useWeekPlan, activePickFor } from '../../stores/weekPlan';
-import { allocateKeeps, benchNoticeCopy, tierMismatch, dayChipState, type DayChipState } from './allocation';
+import {
+  allocateKeeps,
+  allocationDoneLabel,
+  benchNoticeCopy,
+  dayChipState,
+  partitionDayStates,
+  placedCount,
+  tierMismatch,
+  type DayChipState,
+} from './allocation';
 import { TIER_MAX_MINUTES } from './weekReset';
 import { api } from '../../services/api';
 import { addDaysISO, todayISO, type ISODate } from '../week/weekDates';
@@ -84,6 +94,9 @@ export function AllocationScreen() {
     });
     return seed;
   });
+  // Per-keep "Replace a planned night" disclosure; undefined = default
+  // (auto-open only when the keep has no free night left).
+  const [expanded, setExpanded] = useState<Record<number, boolean>>({});
 
   // Nothing to place (opened directly, or all keeps cleared) — bounce home.
   // Side effect lives in an effect, never in render.
@@ -240,6 +253,11 @@ export function AllocationScreen() {
               dayStates={dayStates}
               selected={choices[i] ?? null}
               onSelect={(d, label, state) => requestDay(i, d, label, state)}
+              expanded={expanded[i]}
+              onToggleExpanded={(next) => {
+                select();
+                setExpanded((e) => ({ ...e, [i]: next }));
+              }}
             />
           );
         })}
@@ -250,7 +268,12 @@ export function AllocationScreen() {
 
   const actions = (
     <>
-      <PolishedButton label="Done" tone="forest" disabled={finishing} onPress={() => void finish()} />
+      <PolishedButton
+        label={allocationDoneLabel(placedCount(choices))}
+        tone="forest"
+        disabled={finishing}
+        onPress={() => void finish()}
+      />
       <View style={{ height: spacing.sm }} />
       <Pressable onPress={skipAll} accessibilityRole="button" hitSlop={12} style={styles.skipRow}>
         <BodyText
@@ -309,12 +332,20 @@ function AllocationRow({
   dayStates,
   selected,
   onSelect,
+  expanded,
+  onToggleExpanded,
 }: {
   recipe: Recipe;
   dayStates: RowDayState[];
   selected: ISODate | null;
   onSelect: (date: ISODate, dayLabel: string, state: DayChipState) => void;
+  expanded: boolean | undefined;
+  onToggleExpanded: (next: boolean) => void;
 }) {
+  const { open, replace } = partitionDayStates(dayStates, selected);
+  const hasFreeNight = dayStates.some((d) => d.kind === 'free');
+  const showReplace = expanded ?? !hasFreeNight;
+  const Chevron = showReplace ? ChevronDown : ChevronRight;
   return (
     <View style={styles.row}>
       <View style={styles.rowHead}>
@@ -329,42 +360,90 @@ function AllocationRow({
           {recipe.title}
         </DisplayText>
       </View>
-      <View style={styles.chipRow}>
-        {dayStates.map((d) => {
-          const active = selected === d.date;
-          const taken = d.kind !== 'free';
-          return (
-            <Pressable
-              key={d.date}
-              onPress={() => onSelect(d.date, d.dayLabel, d)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              style={[
-                styles.chip,
-                active ? styles.chipActive : null,
-                d.kind === 'free' && d.over && !active ? styles.chipOver : null,
-                taken && !active ? styles.chipTaken : null,
-              ]}
-            >
-              <Mono
-                size={10}
-                bold
-                color={
-                  active
-                    ? palette.surface
-                    : taken
-                      ? palette.textTertiary
-                      : d.over
-                        ? palette.utility
-                        : palette.textSecondary
-                }
+      {open.length > 0 ? (
+        <View style={styles.chipRow}>
+          {open.map((d) => {
+            const active = selected === d.date;
+            const over = d.kind === 'free' && d.over;
+            return (
+              <Pressable
+                key={d.date}
+                onPress={() => onSelect(d.date, d.dayLabel, d)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={d.kind === 'free' ? d.label : d.dayLabel}
+                style={({ pressed }) => [
+                  styles.chip,
+                  active ? styles.chipActive : null,
+                  over && !active ? styles.chipOver : null,
+                  pressed ? { opacity: 0.8 } : null,
+                ]}
               >
-                {d.label}
-              </Mono>
-            </Pressable>
-          );
-        })}
-      </View>
+                <BodyText
+                  size={14}
+                  weight="semi"
+                  color={active ? palette.surface : over ? palette.utility : palette.ink}
+                  maxFontSizeMultiplier={1.35}
+                >
+                  {d.kind === 'free' ? d.label : d.dayLabel}
+                </BodyText>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {replace.length > 0 ? (
+        <>
+          <Pressable
+            onPress={() => onToggleExpanded(!showReplace)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showReplace }}
+            style={styles.disclosure}
+          >
+            <Chevron size={14} color={palette.textSecondary} strokeWidth={2.2} />
+            <BodyText size={13} weight="medium" color={palette.textSecondary}>
+              Replace a planned night
+            </BodyText>
+          </Pressable>
+          {showReplace ? (
+            <View style={styles.replaceList}>
+              {replace.map((d, idx) => {
+                const title =
+                  d.kind === 'planned' ? d.plannedTitle : d.kind === 'claimed' ? d.claimedTitle : '';
+                return (
+                  <Pressable
+                    key={d.date}
+                    onPress={() => onSelect(d.date, d.dayLabel, d)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Replace ${d.dayLabel}: ${title}`}
+                    style={({ pressed }) => [
+                      styles.replaceRow,
+                      idx === replace.length - 1 ? styles.replaceRowLast : null,
+                      pressed ? { opacity: 0.7 } : null,
+                    ]}
+                  >
+                    <View style={styles.replaceDay}>
+                      <Mono size={10} bold color={palette.ink}>
+                        {d.dayLabel}
+                      </Mono>
+                    </View>
+                    <View style={styles.replaceCopy}>
+                      <BodyText size={14} color={palette.textSecondary} numberOfLines={2}>
+                        {title}
+                      </BodyText>
+                      {d.kind === 'claimed' ? (
+                        <Mono size={9} color={palette.textSecondary}>
+                          from this hand
+                        </Mono>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+        </>
+      ) : null}
     </View>
   );
 }
@@ -407,11 +486,15 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    minHeight: 44,
+    minWidth: 64,
+    paddingHorizontal: 16,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(42, 58, 38, 0.22)',
+    borderColor: 'rgba(42, 58, 38, 0.28)',
+    backgroundColor: palette.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chipActive: {
     backgroundColor: palette.primary,
@@ -420,8 +503,39 @@ const styles = StyleSheet.create({
   chipOver: {
     borderColor: palette.utility,
   },
-  chipTaken: {
-    borderStyle: 'dashed',
+  disclosure: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    minHeight: 44,
+    marginTop: spacing.xs,
+  },
+  replaceList: {
+    borderRadius: 14,
+    backgroundColor: palette.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.glassBorder,
+    paddingHorizontal: spacing.sm + 2,
+  },
+  replaceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 44,
+    paddingVertical: spacing.xs + 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: palette.ingredientRowBorder,
+  },
+  replaceRowLast: {
+    borderBottomWidth: 0,
+  },
+  replaceDay: {
+    width: 64,
+  },
+  replaceCopy: {
+    flex: 1,
+    gap: 2,
   },
   skipRow: {
     alignSelf: 'center',

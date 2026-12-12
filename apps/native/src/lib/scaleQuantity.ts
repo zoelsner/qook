@@ -34,24 +34,40 @@ const UNICODE_FRACTION: Record<string, number> = {
   '½': 0.5, '⅝': 5 / 8, '⅔': 2 / 3, '¾': 0.75, '⅞': 7 / 8,
 };
 
-export function scaleQuantityString(quantity: string, factor: number): string {
-  const m = quantity.match(
-    /^\s*(\d+\s*[⅛¼⅓⅜½⅝⅔¾⅞]|\d+\s+\d+\/\d+|\d+\/\d+|\d*\.?\d+|[⅛¼⅓⅜½⅝⅔¾⅞])(\s*)(.*)$/,
-  );
-  if (!m) return quantity;
-  const [, num, gap, rest] = m;
-  let value: number;
-  if (UNICODE_FRACTION[num] != null) {
-    value = UNICODE_FRACTION[num];
-  } else if (UNICODE_FRACTION[num.slice(-1)] != null) {
-    value = Number(num.slice(0, -1).trim()) + UNICODE_FRACTION[num.slice(-1)];
-  } else if (num.includes('/')) {
+const AMOUNT_TOKEN = /^\s*(\d+\s*[⅛¼⅓⅜½⅝⅔¾⅞]|\d+\s+\d+\/\d+|\d+\/\d+|\d*\.?\d+|[⅛¼⅓⅜½⅝⅔¾⅞])(\s*)(.*)$/;
+
+// Numeric value of a leading amount token: "2", "1.5", "1/2", "1 1/2", "½", "1½".
+function amountTokenValue(num: string): number {
+  if (UNICODE_FRACTION[num] != null) return UNICODE_FRACTION[num];
+  if (UNICODE_FRACTION[num.slice(-1)] != null) {
+    return Number(num.slice(0, -1).trim()) + UNICODE_FRACTION[num.slice(-1)];
+  }
+  if (num.includes('/')) {
     const [mixed, frac] = num.includes(' ') ? num.split(/\s+/) : [null, num];
     const [a, b] = frac.split('/').map(Number);
-    value = (mixed ? Number(mixed) : 0) + a / b;
-  } else {
-    value = Number(num);
+    return (mixed ? Number(mixed) : 0) + a / b;
   }
+  return Number(num);
+}
+
+// "4 cloves" → { amount: 4, unit: 'cloves' }, "2" → { amount: 2, unit: null }.
+// Only a bare amount with at most one plain unit word parses; anything with
+// descriptors ("4 cloves, grated", "1 (15 oz) can") returns null.
+export function parseSimpleQuantity(quantity: string): { amount: number; unit: string | null } | null {
+  const m = quantity.match(AMOUNT_TOKEN);
+  if (!m) return null;
+  const amount = amountTokenValue(m[1]);
+  const rest = m[3].trim();
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  if (!rest) return { amount, unit: null };
+  return /^[a-z]+\.?$/i.test(rest) ? { amount, unit: rest } : null;
+}
+
+export function scaleQuantityString(quantity: string, factor: number): string {
+  const m = quantity.match(AMOUNT_TOKEN);
+  if (!m) return quantity;
+  const [, num, gap, rest] = m;
+  const value = amountTokenValue(num);
   if (!Number.isFinite(value) || value <= 0) return quantity;
   // A total weight describes the whole scaled quantity. Per-piece weights
   // and package sizes have no "total" suffix and stay unchanged.

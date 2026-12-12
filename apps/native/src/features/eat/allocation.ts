@@ -99,3 +99,28 @@ export function allocateKeeps(
   const emptyNights = nights.filter((d) => !usedNights.has(d));
   return { placed, benched, emptyNights };
 }
+
+// Split one keep's day choices: open nights (free, or the night already chosen
+// for this keep) stay up front as prominent choices; nights holding a planned
+// dinner or another keep's claim go behind a "Replace a planned night"
+// disclosure so they don't drown out the free ones.
+export function partitionDayStates<T extends { kind: DayChipState['kind']; date: ISODate }>(
+  states: T[],
+  selected: ISODate | null,
+): { open: T[]; replace: T[] } {
+  const open: T[] = [];
+  const replace: T[] = [];
+  for (const state of states) {
+    if (state.kind === 'free' || state.date === selected) open.push(state);
+    else replace.push(state);
+  }
+  return { open, replace };
+}
+
+export function placedCount(choices: Record<number, ISODate | null>): number {
+  return Object.values(choices).filter((date) => date != null).length;
+}
+
+export function allocationDoneLabel(placed: number): string {
+  return placed > 0 ? `Done · ${placed} placed` : 'Done';
+}

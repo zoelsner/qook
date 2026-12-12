@@ -14,11 +14,12 @@ import { useHaptics } from '../../hooks/useHaptics';
 import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
 import { weekLayout } from '../../design/screenLayouts';
 import { useGenerationSession } from '../../stores/generationSession';
-import { activePickFor, taggedFutureOrTodayDays, useWeekPlan } from '../../stores/weekPlan';
+import { taggedFutureOrTodayDays, useWeekPlan } from '../../stores/weekPlan';
 import type { ResetNight } from '../eat/weekReset';
 import { DaySheet } from './DaySheet';
 import { DayRow } from './DayRow';
 import { formatDayShort, upcomingDays, type ISODate } from './weekDates';
+import { weekSummaryLine } from './weekSummary';
 
 const BENCH_NOTICE_TIMEOUT_MS = 8000;
 
@@ -36,6 +37,7 @@ export function WeekScreen() {
   const [sheet, setSheet] = useState<{ date: ISODate; tier: EnergyTier } | null>(null);
   const [listHeight, setListHeight] = useState(0);
   const [listContentHeight, setListContentHeight] = useState(0);
+  const [listAtEnd, setListAtEnd] = useState(false);
   const listOverflows =
     !layout.scrollWholeScreen && listHeight > 0 && listContentHeight > listHeight + 4;
 
@@ -48,12 +50,7 @@ export function WeekScreen() {
   const today = useToday();
   const days = upcomingDays(7, today);
   const tagged = taggedFutureOrTodayDays(plan, today);
-  const plannedCount = days.filter((d) => activePickFor(plan[d]) != null).length;
-  const openCount = days.length - plannedCount;
-  const weekSummary =
-    plannedCount > 0
-      ? `${plannedCount} ${plannedCount === 1 ? 'dinner' : 'dinners'} planned · ${openCount} ${openCount === 1 ? 'night' : 'nights'} open`
-      : "Tap a time on the nights you'll cook.";
+  const weekSummary = weekSummaryLine(plan, days);
 
   const first = formatDayShort(days[0]);
   const second = formatDayShort(days[1]);
@@ -107,7 +104,7 @@ export function WeekScreen() {
       {layout.split ? (
         <>
           <Mono size={10} bold color={palette.accentDeep}>
-            THIS WEEK
+            WEEKLY PLAN
           </Mono>
           <View style={{ height: 6 }} />
         </>
@@ -164,6 +161,8 @@ export function WeekScreen() {
         onOpenDay={onOpenDay}
         stacked={layout.stackedRows}
       />
+      {/* Keep scrolled rows from kissing Today's pinned well. */}
+      {!layout.split && !layout.scrollWholeScreen ? <View style={{ height: spacing.sm }} /> : null}
     </>
   );
 
@@ -206,6 +205,13 @@ export function WeekScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={listContentStyle}
+        scrollEventThrottle={64}
+        onScroll={(e) => {
+          const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+          // Only re-render when the hint should flip, not on every scroll tick.
+          const atEnd = contentOffset.y + layoutMeasurement.height >= contentSize.height - 8;
+          setListAtEnd((prev) => (prev === atEnd ? prev : atEnd));
+        }}
         onContentSizeChange={(_, h) => {
           const rounded = Math.round(h);
           setListContentHeight((prev) => (prev === rounded ? prev : rounded));
@@ -222,16 +228,10 @@ export function WeekScreen() {
 
       <View style={styles.summary}>
         <View style={styles.summaryLeft}>
-          <Mono size={10} bold color={palette.primary}>
-            {tagged.length} {tagged.length === 1 ? 'NIGHT' : 'NIGHTS'} SET
-          </Mono>
-          {listOverflows ? (
-            <>
-              <View style={styles.kickerDot} />
-              <Mono size={10} color={palette.textSecondary}>
-                scroll for more
-              </Mono>
-            </>
+          {listOverflows && !listAtEnd ? (
+            <Mono size={10} color={palette.textSecondary}>
+              scroll for more
+            </Mono>
           ) : null}
         </View>
         <Pressable hitSlop={6} onPress={onClearFuture}>
@@ -351,12 +351,6 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: palette.statRuleColor,
     marginTop: spacing.sm,
-  },
-  kickerDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: palette.textSecondary,
   },
   benchNoticeRow: {
     flexDirection: 'row',
