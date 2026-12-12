@@ -113,6 +113,7 @@ export function TonightScreen() {
       {todayPick ? (
         <HeroPopulated
           pick={todayPick}
+          cookedToday={Boolean(todayPlan?.cookedAt)}
           onOpen={() => onOpenRecipe(todayPick.id)}
           layout={layout}
         />
@@ -297,10 +298,12 @@ function HeroEmpty({ onFind }: { onFind: () => void }) {
 
 function HeroPopulated({
   pick,
+  cookedToday,
   onOpen,
   layout,
 }: {
   pick: Recipe;
+  cookedToday: boolean;
   onOpen: () => void;
   layout: TonightLayout;
 }) {
@@ -324,7 +327,9 @@ function HeroPopulated({
           ? 'RECIPE UNFINISHED'
           : readiness === 'finishing'
             ? 'FINISHING RECIPE'
-            : "TONIGHT\u2019S TABLE";
+            : cookedToday
+              ? 'COOKED TONIGHT'
+              : "TONIGHT\u2019S TABLE";
   const ctaLabel =
     readiness === 'fresh-idea'
       ? 'Open to replace'
@@ -334,7 +339,9 @@ function HeroPopulated({
           ? 'Finish recipe'
           : readiness === 'finishing'
             ? 'Open recipe'
-            : 'Cook tonight';
+            : cookedToday
+              ? 'Cook again'
+              : 'Cook tonight';
   const asideCopy =
     readiness === 'fresh-idea'
       ? 'This idea couldn\u2019t be finished \u2014 open it to pick a fresh dinner.'
@@ -344,7 +351,9 @@ function HeroPopulated({
           ? 'Open this dish to finish writing its ingredients and steps.'
           : readiness === 'finishing'
             ? 'Writing your full ingredients and steps now \u2014 tap to check in.'
-            : null;
+            : cookedToday
+              ? 'Dinner\u2019s served \u2014 tap to open anytime.'
+              : null;
   const isErrorState = readiness === 'retry' || readiness === 'fresh-idea';
   const ctaTone = isErrorState ? 'rust' : 'forest';
   const ctaIconColor = palette.surface;
@@ -587,7 +596,7 @@ function UpcomingStrip({
       </Mono>
       <Pressable
         onPress={onOpenWeek}
-        hitSlop={8}
+        hitSlop={10}
         style={styles.upcomingWeekLink}
         accessibilityRole="button"
         accessibilityLabel="Open full week"
@@ -1018,6 +1027,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
+    minHeight: 36,
+    paddingVertical: 8,
+    paddingLeft: 12,
+    marginVertical: -8,
   },
   upcomingList: {
     borderRadius: 18,

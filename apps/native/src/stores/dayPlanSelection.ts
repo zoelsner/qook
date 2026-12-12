@@ -11,11 +11,13 @@ export function selectDayRecipe(
   const previous = day?.recipes?.[day.pickIndex ?? 0];
   const next = recipes[pickIndex];
   const explicit = servings != null && Number.isFinite(servings) && servings > 0;
+  const samePick = previous?.id === next?.id;
   return {
     ...day,
     recipes,
     pickIndex,
-    servings: explicit ? servings : previous?.id === next?.id ? day?.servings : undefined,
+    servings: explicit ? servings : samePick ? day?.servings : undefined,
+    cookedAt: samePick ? day?.cookedAt : undefined,
   };
 }
 

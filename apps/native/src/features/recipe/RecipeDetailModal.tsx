@@ -49,6 +49,7 @@ import { useHaptics } from '../../hooks/useHaptics';
 import { useWeekPlan } from '../../stores/weekPlan';
 import { selectedDayServings } from '../../stores/dayPlanSelection';
 import { useCookSession } from '../../stores/cookSession';
+import { resumeStepNumber } from '../cook/cookTimer';
 import { scaledIngredientQuantity } from '../../lib/scaleQuantity';
 import { todayISO } from '../week/weekDates';
 import type { SeedMealKey } from '../../lib/assets';
@@ -147,6 +148,7 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
   const setServings = useCookSession((s) => s.setServings);
   const checkedIds = cookState?.checked ?? EMPTY_CHECKED;
   const savedStep = useCookSession((s) => s.stepIndexByRecipe[effectiveRecipeId] ?? 0);
+  const savedTimers = useCookSession((s) => s.timersByRecipe[effectiveRecipeId]);
 
   const appendRecipeAndSelect = useWeekPlan((s) => s.appendRecipeAndSelect);
   const stageRecipeForShop = useWeekPlan((s) => s.stageRecipeForShop);
@@ -197,7 +199,7 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
   const hasSteps = (recipe?.steps.length ?? 0) > 0;
   const canStartCooking =
     isTodaysPick && recipe != null && recipe.contentStatus !== 'proposal' && hasSteps;
-  const resumeStep = savedStep > 0 ? savedStep + 1 : null;
+  const resumeStep = resumeStepNumber(savedStep, savedTimers);
   const startCooking = () => {
     press();
     router.push({ pathname: '/cook/[id]', params: { id: effectiveRecipeId } });

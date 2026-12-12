@@ -84,4 +84,10 @@ describe('swap affordance', () => {
     expect(nextDistinctPickIndex({ recipes: [a, b, c], pickIndex: 2 })).toBe(0);
     expect(nextDistinctPickIndex({ recipes: [a, a, c], pickIndex: 0 })).toBe(2);
   });
+
+  test('cookedAt persists for the same pick and clears when swapping to a different dish', () => {
+    const cooked = { recipes: [a, b], pickIndex: 0, cookedAt: '2026-12-12T21:00:00.000Z' };
+    expect(selectDayRecipe(cooked, [a, b], 0, 4).cookedAt).toBe('2026-12-12T21:00:00.000Z');
+    expect(selectDayRecipe(cooked, [a, b], 1).cookedAt).toBeUndefined();
+  });
 });
