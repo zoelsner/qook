@@ -4,6 +4,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -21,6 +22,7 @@ import { X, ArrowRight } from 'lucide-react-native';
 import { palette, spacing } from '../../design';
 import { fontFamily } from '../../design/typography';
 import { useHaptics } from '../../hooks/useHaptics';
+import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
 import { useGenerationSession } from '../../stores/generationSession';
 import { todayISO } from '../week/weekDates';
 import { contextShortcuts } from './contextShortcuts';
@@ -30,6 +32,7 @@ const MAX_CHARS = 240;
 
 export function EnergyPickerScreen() {
   const router = useRouter();
+  const metrics = useLayoutMetrics();
   const { press, tap } = useHaptics();
   const start = useGenerationSession((s) => s.start);
   const setContext = useGenerationSession((s) => s.setContext);
@@ -124,26 +127,52 @@ export function EnergyPickerScreen() {
           />
         </View>
         <View style={{ height: spacing.sm }} />
-        <View style={styles.suggestionRow}>
-          {suggestions.map((s) => (
-            <Pressable
-              key={s}
-              onPress={() => applySuggestion(s)}
-              accessibilityRole="button"
-              accessibilityLabel={`Use suggestion: ${s}`}
-              style={({ pressed }) => [
-                styles.suggestionChip,
-                pressed ? { opacity: 0.6 } : null,
-              ]}
-            >
-              <BodyText size={13} weight="medium" color={palette.textSecondary}>
-                {s}
-              </BodyText>
-            </Pressable>
-          ))}
-        </View>
+        {metrics.isShort ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.suggestionScroller}
+          >
+            {suggestions.map((s) => (
+              <Pressable
+                key={s}
+                onPress={() => applySuggestion(s)}
+                accessibilityRole="button"
+                accessibilityLabel={`Use suggestion: ${s}`}
+                style={({ pressed }) => [
+                  styles.suggestionChip,
+                  pressed ? { opacity: 0.6 } : null,
+                ]}
+              >
+                <BodyText size={13} weight="medium" color={palette.textSecondary}>
+                  {s}
+                </BodyText>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : (
+          <View style={styles.suggestionRow}>
+            {suggestions.map((s) => (
+              <Pressable
+                key={s}
+                onPress={() => applySuggestion(s)}
+                accessibilityRole="button"
+                accessibilityLabel={`Use suggestion: ${s}`}
+                style={({ pressed }) => [
+                  styles.suggestionChip,
+                  pressed ? { opacity: 0.6 } : null,
+                ]}
+              >
+                <BodyText size={13} weight="medium" color={palette.textSecondary}>
+                  {s}
+                </BodyText>
+              </Pressable>
+            ))}
+          </View>
+        )}
 
-        <View style={{ height: spacing.lg }} />
+        <View style={{ height: metrics.isShort ? spacing.md : spacing.lg }} />
 
         <PolishedButton
           label="See dinner ideas"
@@ -202,6 +231,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  suggestionScroller: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 2,
   },
   suggestionChip: {
     paddingHorizontal: 12,

@@ -48,11 +48,21 @@ export function TonightScreen() {
   const defaultTier = usePrefs((s) => s.defaultTier);
 
   const today = useToday();
-  const layout = tonightLayout(useLayoutMetrics());
+  const metrics = useLayoutMetrics();
   const todayPlan = plan[today];
   const todayPick = activePickFor(todayPlan);
   const upcoming = upcomingDays(4, today).slice(1); // next 3 days after today
   const recent = recentSelectedDays(plan, today, 5);
+  const pickIndex = todayPlan?.pickIndex ?? 0;
+  const recipes = todayPlan?.recipes ?? [];
+  const morePicks = recipes
+    .map((r, i) => ({ recipe: r, idx: i }))
+    .filter(({ idx }) => idx !== pickIndex);
+  const anyUpcoming = upcoming.some(
+    (d) => plan[d]?.energy || (plan[d]?.recipes?.length ?? 0) > 0,
+  );
+  const hasSecondary = morePicks.length > 0 || anyUpcoming || recent.length > 0;
+  const layout = tonightLayout(metrics, { hasSecondary });
 
   const onFindDinner = () => {
     press();
@@ -84,12 +94,6 @@ export function TonightScreen() {
   if (!hasHydrated) {
     return <ScreenShell tabScreen horizontalPadding={24} />;
   }
-
-  const pickIndex = todayPlan?.pickIndex ?? 0;
-  const recipes = todayPlan?.recipes ?? [];
-  const morePicks = recipes
-    .map((r, i) => ({ recipe: r, idx: i }))
-    .filter(({ idx }) => idx !== pickIndex);
 
   const hero = (
     <>
@@ -140,7 +144,11 @@ export function TonightScreen() {
   );
 
   return (
-    <ScreenShell tabScreen horizontalPadding={24}>
+    <ScreenShell
+      tabScreen
+      horizontalPadding={24}
+      maxWidth={!layout.split && metrics.formFactor === 'expandedLandscape' ? 'prose' : 'none'}
+    >
       {layout.split ? (
         // Duo open landscape: a two-page spread around the physical fold —
         // tonight's dish on the left page, swaps/upcoming/history on the right.
@@ -219,7 +227,17 @@ function TonightHeader({
           </View>
         </>
       )}
-      <View style={{ height: spacing.lg }} />
+      <View
+        style={{
+          height: hasPick
+            ? layout.compactSpacing
+              ? spacing.sm + 4
+              : layout.morePicksColumns === 2
+                ? spacing.md
+                : spacing.lg
+            : spacing.lg,
+        }}
+      />
     </View>
   );
 }
@@ -340,7 +358,7 @@ function HeroPopulated({
               style={styles.heroUnderline}
             />
           </View>
-          {pick.hook ? (
+          {pick.hook && !layout.fullWidthHook ? (
             <ItalicText
               size={15}
               color={palette.textSecondary}
@@ -371,6 +389,17 @@ function HeroPopulated({
           ) : null}
         </Animated.View>
       </Pressable>
+
+      {pick.hook && layout.fullWidthHook ? (
+        <ItalicText
+          size={15}
+          color={palette.textSecondary}
+          numberOfLines={3}
+          style={styles.heroHookFull}
+        >
+          {pick.hook}
+        </ItalicText>
+      ) : null}
 
       <View style={{ height: spacing.md }} />
       <MenuRow label="Estimated time" value={`${pick.timeMinutes} min`} />
@@ -776,6 +805,10 @@ const styles = StyleSheet.create({
   },
   heroHook: {
     marginTop: 14,
+    lineHeight: 20,
+  },
+  heroHookFull: {
+    marginTop: 12,
     lineHeight: 20,
   },
   heroArtRow: {

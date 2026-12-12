@@ -187,9 +187,9 @@ export function ShopScreen() {
     await shareList(uncheckedGrocery);
   };
 
-  // Pills scroll out to the safe edge, past the centered prose column on
-  // wide surfaces — never into a Duo rail.
-  const pillBleed = centeredGutter(metrics, 'prose');
+  // Cap filter pill bleed at 24 pt so pills don't stretch far past the
+  // centered 620 pt shopping list on wide Duo surfaces.
+  const pillBleed = Math.min(24, centeredGutter(metrics, 'prose'));
 
   return (
     <ScreenShell tabScreen horizontalPadding={24} maxWidth="prose">
