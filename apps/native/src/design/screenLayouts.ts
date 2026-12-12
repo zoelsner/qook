@@ -21,8 +21,8 @@ export interface TonightLayout {
   /** True on very-short wide surfaces (Duo closed landscape) to keep Cook above the fold. */
   compactSpacing: boolean;
   morePicksColumns: 1 | 2;
-  /** 0 = horizontal scroller; 3 = equal-width row. */
-  upcomingColumns: 0 | 3;
+  /** 0 = horizontal scroller; 1 = vertical editorial list (split spread); 3 = equal-width row. */
+  upcomingColumns: 0 | 1 | 3;
 }
 
 export function tonightLayout(
@@ -66,8 +66,11 @@ export function tonightLayout(
     fullWidthHook: titleColumn > 0 && titleColumn < 200,
     compactSpacing: isShortLandscape,
     morePicksColumns: m.formFactor === 'expandedPortrait' ? 2 : 1,
-    upcomingColumns:
-      m.formFactor === 'expandedPortrait' && sideColumnWidth >= UPCOMING_GRID_MIN_WIDTH ? 3 : 0,
+    upcomingColumns: split
+      ? 1
+      : m.formFactor === 'expandedPortrait' && sideColumnWidth >= UPCOMING_GRID_MIN_WIDTH
+        ? 3
+        : 0,
   };
 }
 

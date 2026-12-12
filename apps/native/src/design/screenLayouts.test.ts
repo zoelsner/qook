@@ -102,19 +102,20 @@ describe('tonightLayout', () => {
     expect(t.split).toBe(false);
   });
 
-  test('Duo open landscape: two panes when secondary content exists, centered prose when solo', () => {
+  test('Duo open landscape: two panes with vertical upcoming list when secondary exists, centered prose when solo', () => {
     const t = tonightLayout(duoOpenLandscape, { hasSecondary: true });
     expect(t.split).toBe(true);
     expect(t.heroColumnWidth).toBe(431.5);
     expect(t.sideColumnWidth).toBe(347.5);
     expect(t.heroBleed).toBe(0);
-    expect(t.upcomingColumns).toBe(0);
+    expect(t.upcomingColumns).toBe(1);
     expect(t.morePicksColumns).toBe(1);
 
     const solo = tonightLayout(duoOpenLandscape, { hasSecondary: false });
     expect(solo.split).toBe(false);
     expect(solo.heroColumnWidth).toBe(620);
     expect(solo.heroBleed).toBe(0);
+    expect(solo.upcomingColumns).toBe(0);
   });
 
   test('phone and Duo closed landscape stay compact with 144 plate and compact spacing', () => {
