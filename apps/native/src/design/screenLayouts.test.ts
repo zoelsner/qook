@@ -107,13 +107,28 @@ describe('tonightLayout', () => {
     expect(t.split).toBe(true);
     expect(t.heroColumnWidth).toBe(431.5);
     expect(t.sideColumnWidth).toBe(347.5);
+    expect(t.heroPlate).toBe(181);
     expect(t.heroBleed).toBe(0);
     expect(t.upcomingColumns).toBe(1);
     expect(t.morePicksColumns).toBe(1);
 
+    // Rail on the hero (left) side: plate scales down to 42% so the 33 pt title
+    // keeps readable width instead of squeezing to ~131 pt.
+    const leftRail = computeLayoutMetrics({
+      width: 951,
+      height: 669,
+      insets: ins(0, 34, 84, 0),
+    });
+    const tl = tonightLayout(leftRail, { hasSecondary: true });
+    expect(tl.split).toBe(true);
+    expect(tl.heroColumnWidth).toBe(347.5);
+    expect(tl.heroPlate).toBe(146);
+    expect(tl.heroColumnWidth - tl.heroPlate - 8 >= 190).toBe(true);
+
     const solo = tonightLayout(duoOpenLandscape, { hasSecondary: false });
     expect(solo.split).toBe(false);
     expect(solo.heroColumnWidth).toBe(620);
+    expect(solo.heroPlate).toBe(208);
     expect(solo.heroBleed).toBe(0);
     expect(solo.upcomingColumns).toBe(0);
   });

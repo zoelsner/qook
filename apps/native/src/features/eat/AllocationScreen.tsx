@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { EnergyTier, Recipe } from '@qook/shared';
 
 import { ScreenShell } from '../../components/ScreenShell';
@@ -9,6 +10,7 @@ import { DisplayText, Mono, BodyText } from '../../components/Text';
 import { PolishedButton } from '../../components/PolishedButton';
 import { palette, spacing } from '../../design';
 import { useHaptics } from '../../hooks/useHaptics';
+import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
 import { useGenerationSession } from '../../stores/generationSession';
 import { useWeekPlan, activePickFor } from '../../stores/weekPlan';
 import { allocateKeeps, benchNoticeCopy, tierMismatch, dayChipState, type DayChipState } from './allocation';
@@ -42,6 +44,18 @@ export function AllocationScreen() {
   const plan = useWeekPlan((s) => s.plan);
   const leaving = useRef(false);
   const [finishing, setFinishing] = useState(false);
+  // Allocation lives inside the (eat) modal stack — measure the sheet itself
+  // (like DeckScreen) so Duo half-panes and closed landscape classify accurately.
+  const safeInsets = useSafeAreaInsets();
+  const [surface, setSurface] = useState({ width: 0, height: 0 });
+  const measured = surface.width > 0 && surface.height > 0;
+  const metrics = useLayoutMetrics({
+    gutter: 24,
+    containerWidth: surface.width,
+    containerHeight: surface.height,
+    insets: measured ? { top: 0, left: 0, right: 0, bottom: safeInsets.bottom } : undefined,
+  });
+  const dockFooter = !metrics.isVeryShort;
 
   const kept = deck?.kept ?? [];
   const cookTonightId = deck?.cookTonightId ?? null;
@@ -191,9 +205,8 @@ export function AllocationScreen() {
 
   if (nothingToPlace) return null;
 
-  return (
-    // ScreenShell is the single scroll owner — no nested vertical list.
-    <ScreenShell horizontalPadding={24} maxWidth="prose">
+  const body = (
+    <>
       <View style={{ height: spacing.md }} />
       <Mono size={10} bold color={palette.accentDeep}>
         place your keeps
@@ -232,16 +245,60 @@ export function AllocationScreen() {
         })}
         <View style={{ height: spacing.lg }} />
       </View>
+    </>
+  );
 
+  const actions = (
+    <>
       <PolishedButton label="Done" tone="forest" disabled={finishing} onPress={() => void finish()} />
       <View style={{ height: spacing.sm }} />
       <Pressable onPress={skipAll} accessibilityRole="button" hitSlop={12} style={styles.skipRow}>
-        <BodyText size={13} weight="medium" color={palette.textSecondary}>
+        <BodyText
+          size={13}
+          weight="medium"
+          color={palette.textSecondary}
+          maxFontSizeMultiplier={1.35}
+        >
           Skip — just save them
         </BodyText>
       </Pressable>
-      <View style={{ height: spacing.md }} />
-    </ScreenShell>
+    </>
+  );
+
+  const onSurfaceLayout = (e: { nativeEvent: { layout: { width: number; height: number } } }) => {
+    const { width, height } = e.nativeEvent.layout;
+    setSurface((prev) =>
+      Math.abs(prev.width - width) < 1 && Math.abs(prev.height - height) < 1
+        ? prev
+        : { width, height },
+    );
+  };
+
+  // Dock Done + Skip below the scrolling rows on normal surfaces so placing
+  // 4-5 keeps doesn't push Done off-screen. Very short surfaces (closed
+  // landscape, phone landscape) fall back to whole-screen scroll.
+  return (
+    <View style={styles.root} onLayout={onSurfaceLayout}>
+      {dockFooter ? (
+        <ScreenShell scrollable={false} horizontalPadding={24} maxWidth="prose">
+          <ScrollView
+            style={styles.scroll}
+            showsVerticalScrollIndicator={false}
+          >
+            {body}
+          </ScrollView>
+          <View style={styles.dock}>
+            {actions}
+          </View>
+        </ScreenShell>
+      ) : (
+        <ScreenShell horizontalPadding={24} maxWidth="prose">
+          {body}
+          {actions}
+          <View style={{ height: spacing.md }} />
+        </ScreenShell>
+      )}
+    </View>
   );
 }
 
@@ -313,6 +370,17 @@ function AllocationRow({
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  scroll: {
+    flex: 1,
+  },
+  dock: {
+    paddingTop: spacing.sm + 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: palette.statRuleColor,
+  },
   title: {
     letterSpacing: -0.6,
     lineHeight: 34,

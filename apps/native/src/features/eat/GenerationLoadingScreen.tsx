@@ -215,7 +215,7 @@ export function GenerationLoadingScreen() {
 
   if (errorMsg) {
     return (
-      <ScreenShell scrollable={false} horizontalPadding={24}>
+      <ScreenShell scrollable={false} horizontalPadding={24} maxWidth="form">
         <View style={styles.errorWrap}>
           <Mono size={10} bold color={palette.destructive}>
             {"couldn't deal"}

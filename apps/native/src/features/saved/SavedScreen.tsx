@@ -87,7 +87,7 @@ export function SavedScreen() {
                 title={recipe.title}
               />
               <View style={styles.rowText}>
-                <BodyText size={14} weight="semi" color={palette.ink} numberOfLines={1}>
+                <BodyText size={14} weight="semi" color={palette.ink} numberOfLines={2}>
                   {recipe.title}
                 </BodyText>
                 <Mono size={10} color={palette.textSecondary} numberOfLines={1}>

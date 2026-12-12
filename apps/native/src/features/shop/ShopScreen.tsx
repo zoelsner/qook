@@ -405,7 +405,7 @@ function IncompleteMealRows({
             ]}
           >
             <View style={styles.incompleteRowBody}>
-              <BodyText size={14} weight="semi" color={palette.ink} numberOfLines={1}>
+              <BodyText size={14} weight="semi" color={palette.ink} numberOfLines={2}>
                 {recipe.title}
               </BodyText>
               <Mono

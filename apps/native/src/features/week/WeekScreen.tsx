@@ -56,8 +56,10 @@ export function WeekScreen() {
       : "Tap a time on the nights you'll cook.";
 
   const first = formatDayShort(days[0]);
+  const second = formatDayShort(days[1]);
   const last = formatDayShort(days[days.length - 1]);
   const rangeKicker = `${first.month} ${first.day} — ${last.month} ${last.day}`;
+  const comingUpKicker = `COMING UP · ${second.weekday} — ${last.weekday}`;
 
   const onPlanWeek = () => {
     if (!hasHydrated || tagged.length === 0) return;
@@ -88,7 +90,7 @@ export function WeekScreen() {
     setSheet({ date, tier });
   };
 
-  const header = (
+  const masthead = (
     <>
       <View style={styles.masthead}>
         <DisplayText size={20} color={palette.ink}>qook</DisplayText>
@@ -97,14 +99,33 @@ export function WeekScreen() {
         </Mono>
       </View>
       <View style={styles.mastheadRule} />
+    </>
+  );
 
-      <View style={{ height: spacing.md + 2 }} />
+  const headerBody = (
+    <>
+      {layout.split ? (
+        <>
+          <Mono size={10} bold color={palette.accentDeep}>
+            THIS WEEK
+          </Mono>
+          <View style={{ height: 6 }} />
+        </>
+      ) : (
+        <View style={{ height: spacing.md + 2 }} />
+      )}
       <View style={styles.titleWrap}>
         <DisplayText size={38} color={palette.primary} style={styles.title}>
           This week.
         </DisplayText>
         <BrushstrokeUnderline
-          width={Math.min(200, Math.round(metrics.innerWidth * 0.55))}
+          width={Math.min(
+            200,
+            Math.round(
+              (layout.split && metrics.paneWidths ? metrics.paneWidths.left : metrics.innerWidth) *
+                0.55,
+            ),
+          )}
           color={palette.accent}
           strokeWidth={2.4}
           style={styles.displayUnderline}
@@ -143,6 +164,13 @@ export function WeekScreen() {
         onOpenDay={onOpenDay}
         stacked={layout.stackedRows}
       />
+    </>
+  );
+
+  const header = (
+    <>
+      {masthead}
+      {headerBody}
     </>
   );
 
@@ -256,20 +284,34 @@ export function WeekScreen() {
     Platform.OS === 'android' ? <View style={{ height: screen.tabBarHeight + spacing.sm }} /> : null;
 
   if (layout.split && metrics.paneWidths) {
-    // Duo open landscape: header, tonight, and the CTA on the left page;
-    // the rest of the week scrolls on the right page.
+    // Duo open landscape: full-width pinned masthead over a two-page spread
+    // around the physical fold. Left page scrolls Today while pinning the CTA
+    // to the bottom; right page scrolls Sat–Thu under a matching y=0 kicker.
     return (
       <ScreenShell tabScreen horizontalPadding={24} scrollable={false}>
+        {masthead}
+        <View style={{ height: spacing.lg }} />
         <View style={styles.spread}>
-          <ScrollView
-            style={{ width: metrics.paneWidths.left }}
-            showsVerticalScrollIndicator={false}
-          >
-            {header}
+          <View style={{ width: metrics.paneWidths.left }}>
+            <ScrollView
+              style={styles.splitLeftScroll}
+              showsVerticalScrollIndicator={false}
+            >
+              {headerBody}
+              <View style={{ height: spacing.md }} />
+            </ScrollView>
             {footer}
-          </ScrollView>
-          <View style={{ width: metrics.paneWidths.gap }} />
-          <View style={{ width: metrics.paneWidths.right }}>{dayList}</View>
+          </View>
+          <View style={[styles.spine, { width: metrics.paneWidths.gap }]}>
+            <View style={styles.spineRule} />
+          </View>
+          <View style={{ width: metrics.paneWidths.right }}>
+            <Mono size={10} bold color={palette.accentDeep}>
+              {comingUpKicker}
+            </Mono>
+            <View style={{ height: spacing.xs }} />
+            {dayList}
+          </View>
         </View>
         {sheetNode}
         {androidTabClearance}
@@ -348,6 +390,7 @@ const styles = StyleSheet.create({
   },
   cardContentSplit: {
     paddingHorizontal: 4,
+    paddingTop: 0,
   },
   footerHelper: {
     textAlign: 'center',
@@ -356,6 +399,17 @@ const styles = StyleSheet.create({
   spread: {
     flex: 1,
     flexDirection: 'row',
+  },
+  splitLeftScroll: {
+    flex: 1,
+  },
+  spine: {
+    alignItems: 'center',
+  },
+  spineRule: {
+    width: StyleSheet.hairlineWidth,
+    flex: 1,
+    backgroundColor: palette.statRuleColor,
   },
   summary: {
     flexDirection: 'row',

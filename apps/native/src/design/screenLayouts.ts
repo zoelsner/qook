@@ -43,9 +43,12 @@ export function tonightLayout(
     m.hasVerticalRail || split || m.formFactor !== 'compact' ? 0 : 20;
   const isShortLandscape = m.isVeryShort && m.safeWidth > m.safeHeight;
   // Without the bleed a narrow column (Duo closed 334, Split View 337) would
-  // squeeze the display title, so the plate steps down instead.
-  const heroPlate =
-    m.formFactor === 'expandedLandscape'
+  // squeeze the display title, so the plate steps down instead. On a split
+  // spread with the Duo rail on the hero side (347.5 pt), scale the plate to
+  // 42% of the hero column so the 33 pt display title keeps readable width.
+  const heroPlate = split
+    ? Math.min(208, Math.round(heroColumnWidth * 0.42))
+    : m.formFactor === 'expandedLandscape'
       ? 208
       : m.formFactor === 'expandedPortrait'
         ? 184

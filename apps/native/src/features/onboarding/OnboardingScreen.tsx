@@ -8,6 +8,7 @@ import { StepDots } from '../../components/StepDots';
 import { PolishedButton } from '../../components/PolishedButton';
 import { ScreenShell } from '../../components/ScreenShell';
 import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
+import { cappedWidth } from '../../design/layoutMetrics';
 import { EnergyChip } from '../../components/EnergyChip';
 import { Vignette } from '../../components/Vignette';
 import { ArrowRight } from 'lucide-react-native';
@@ -196,7 +197,8 @@ export function OnboardingScreen() {
 
   const metrics = useLayoutMetrics();
   const narrowColumn = metrics.isNarrowColumn;
-  const tasteColumns = metrics.innerWidth >= 540 ? 4 : 2;
+  const contentWidth = cappedWidth(metrics.innerWidth, 'prose');
+  const tasteColumns = contentWidth >= 540 ? 4 : 2;
 
   const handleHouseholdFinish = () => {
     press();
@@ -206,7 +208,7 @@ export function OnboardingScreen() {
   };
 
   return (
-    <ScreenShell horizontalPadding={narrowColumn ? 20 : 32}>
+    <ScreenShell horizontalPadding={narrowColumn ? 20 : 32} maxWidth="prose">
       <Masthead onSkip={handleSkipAll} />
       <View style={{ height: spacing.md }} />
       <StepDots total={3} current={step} />
@@ -365,10 +367,10 @@ function TasteStep({
               </View>
               <View style={{ height: spacing.xs + 2 }} />
               <BodyText
-                size={15}
+                size={14}
                 weight="semi"
                 color={palette.ink}
-                numberOfLines={1}
+                numberOfLines={2}
                 style={styles.tileName}
               >
                 {dish.name}
@@ -533,6 +535,7 @@ const styles = StyleSheet.create({
     width: '48%',
     alignItems: 'center',
     paddingVertical: spacing.sm,
+    paddingHorizontal: 6,
     borderRadius: 18,
     marginBottom: spacing.md,
   },
@@ -558,6 +561,8 @@ const styles = StyleSheet.create({
   tileName: {
     textAlign: 'center',
     letterSpacing: -0.1,
+    lineHeight: 19,
+    minHeight: 38,
   },
   skipRow: {
     alignSelf: 'center',
