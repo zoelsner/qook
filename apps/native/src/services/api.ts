@@ -1,4 +1,6 @@
 import Constants from 'expo-constants';
+import { Image as ExpoImage } from 'expo-image';
+import { FunctionRegion } from '@supabase/supabase-js';
 import type {
   CohortDeck,
   EnergyTier,
@@ -16,6 +18,18 @@ import { markRecipeArtRequested, unmarkRecipeArtRequested } from '../hooks/recip
 import { localAccount } from './localAccount';
 import { syncUserPreferences } from './userPreferences';
 import { FunctionCallError, ownFunctionMessage, readFunctionError, shouldRetryFunctionError } from './functionError';
+import {
+  createRecipeImageCoordinator,
+  registerRecipeImageClear,
+  type GenerateImagePayload,
+  type RecipeImageResult,
+} from './recipeImageRequests';
+import { queryClient } from '../lib/queryClient';
+import { useGenerationSession } from '../stores/generationSession';
+
+// Co-locate DB-heavy Edge Function invocations with Postgres (us-west-2) to
+// eliminate cross-region 200-400ms DB round-trip overhead per query.
+const EDGE_DB_REGION = FunctionRegion.UsWest2;
 
 type ApiMode = 'mock' | 'live';
 
@@ -228,24 +242,47 @@ export async function generateRecipesForEnergy(
 // generation is actually in flight; unmarks it again on failure so a request
 // that never reached the server doesn't leave the row polling forever with
 // nothing coming. No-op in mock mode: fixture recipes have no DB row.
-export async function requestRecipeImage(recipeId: string): Promise<void> {
-  markRecipeArtRequested(recipeId); // enables poll for this row while 'pending'
-  if (mode === 'mock') return;
-  try {
+const recipeImageCoordinator = createRecipeImageCoordinator({
+  mealImagesBase,
+  markRequested: markRecipeArtRequested,
+  unmarkRequested: unmarkRecipeArtRequested,
+  invokeGenerateImage: async (recipeId) => {
     await ensureSession();
-    const { error } = await supabase.functions.invoke('generate-image', {
+    const { data, error } = await supabase.functions.invoke('generate-image', {
       body: { recipeId },
+      region: EDGE_DB_REGION,
     });
     if (error) {
-      unmarkRecipeArtRequested(recipeId);
       if (__DEV__) console.warn(`[recipe-image] ${recipeId}: ${error.message}`);
+      return null;
     }
-  } catch (error) {
-    unmarkRecipeArtRequested(recipeId);
-    if (__DEV__) {
-      console.warn(`[recipe-image] ${recipeId}: request failed`, error);
+    return (data as GenerateImagePayload | null) ?? null;
+  },
+  onReady: (recipeId, heroImageUrl) => {
+    // Warm image bytes immediately so upcoming cards (Cards 2-5) and late
+    // Card 1 arrivals are already decoded in expo-image's cache before mount.
+    void ExpoImage.prefetch(heroImageUrl, { cachePolicy: 'memory-disk' }).catch(() => false);
+    // Patch art fields onto any cached full recipe without overwriting body.
+    queryClient.setQueryData<Recipe | null>(['recipe', recipeId], (prev) =>
+      prev ? { ...prev, heroImageUrl, imageStatus: 'ready' } : prev,
+    );
+    const s = useGenerationSession.getState();
+    const current =
+      s.deck?.proposals.find((p) => p.id === recipeId) ??
+      s.deck?.kept.find((p) => p.id === recipeId);
+    if (current) {
+      s.reconcileKept(recipeId, { ...current, heroImageUrl, imageStatus: 'ready' });
     }
+  },
+});
+registerRecipeImageClear(recipeImageCoordinator.clear);
+
+export function requestRecipeImage(recipeId: string): Promise<RecipeImageResult> {
+  if (mode === 'mock') {
+    markRecipeArtRequested(recipeId);
+    return Promise.resolve({ status: 'generating' });
   }
+  return recipeImageCoordinator.request(recipeId);
 }
 
 // Phase-1 (spec 2026-07-10): deal a hand of 5 proposals — one cheap Luna call.
@@ -279,12 +316,12 @@ export async function generateProposals(
   // transient hop still lands as a non-2xx — and a plain retry nearly always
   // deals (2026-07-28 TestFlight 422). Failed hands don't count against quota.
   // Auth and rate-limit rejections skip the re-ask (see shouldRetryFunctionError).
-  let { data, error } = await supabase.functions.invoke('generate-proposals', { body, signal });
+  let { data, error } = await supabase.functions.invoke('generate-proposals', { body, signal, region: EDGE_DB_REGION });
   let details = error ? await readFunctionError(error) : {};
   if (error && details.code !== 'sign_in_required' && shouldRetryFunctionError(details)) {
     await lag(1000);
     checkAccount();
-    ({ data, error } = await supabase.functions.invoke('generate-proposals', { body, signal }));
+    ({ data, error } = await supabase.functions.invoke('generate-proposals', { body, signal, region: EDGE_DB_REGION }));
     details = error ? await readFunctionError(error) : {};
   }
   checkAccount();
@@ -328,6 +365,7 @@ export async function fillRecipe(
     if (signal.aborted) throw new Error('Account changed');
     const { data, error } = await supabase.functions.invoke('fill-recipe', {
       signal,
+      region: EDGE_DB_REGION,
       body: { recipeId, generationSessionId, context: context?.trim() || undefined },
     });
     if (error) {

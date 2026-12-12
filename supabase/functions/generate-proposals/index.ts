@@ -144,40 +144,64 @@ export async function handleProposals(req: Request, options: PreflightOptions = 
     // cache-hit row missing a hook (pre-existing full rows never had one)
     // still renders one. skeletonIds tracks only rows this request inserted
     // — never cache hits — so a mid-loop failure can clean up just those.
-    const ids: string[] = [];
+    const ids: string[] = new Array(envelope.proposals.length);
     const hookById = new Map<string, string>();
     const candidates = await readProposalCandidates(admin, envelope.proposals.map(p => p.title));
+    const hitsToRecord: { hitId: string; hook: string; backfillHook: boolean }[] = [];
+    const missesToInsert: { index: number; hook: string; payload: ReturnType<typeof toSkeletonInsert> }[] = [];
+
     for (const [index, p] of envelope.proposals.entries()) {
       const hits = candidates[index];
+      const skeleton = toSkeletonInsert(p, tier, serves);
       const hitId = firstCacheHitId(
         hits ?? null,
-        contractFromRow(toSkeletonInsert(p, tier, serves), brief),
+        contractFromRow(skeleton, brief),
       );
       if (hitId) {
-        ids.push(hitId);
+        ids[index] = hitId;
         hookById.set(hitId, p.hook);
+        hitsToRecord.push({
+          hitId,
+          hook: p.hook,
+          backfillHook: !hits.find(hit => hit.id === hitId)?.hook,
+        });
+      } else {
+        missesToInsert.push({ index, hook: p.hook, payload: skeleton });
+      }
+    }
+
+    // Batch all new skeletons into one INSERT (Postgres preserves VALUES order
+    // in RETURNING) and run any cache-hit bookkeeping concurrently.
+    const [insertResult] = await Promise.all([
+      missesToInsert.length > 0
+        ? admin.from("recipes").insert(missesToInsert.map((m) => m.payload)).select("id")
+        : Promise.resolve({ data: [] as { id: string }[], error: null }),
+      ...hitsToRecord.map(async ({ hitId, hook, backfillHook }) => {
         await admin.rpc("increment_use_count", { recipe_id: hitId });
-        if (!hits.find(hit => hit.id === hitId)?.hook) {
+        if (backfillHook) {
           const { error: hookError } = await admin
             .from("recipes")
-            .update({ hook: p.hook })
+            .update({ hook })
             .eq("id", hitId)
             .is("hook", null);
           if (hookError) {
             logFailure("generate-proposals", "hook_backfill", hookError);
           }
         }
-        continue;
-      }
-      const { data: inserted, error } = await admin
-        .from("recipes")
-        .insert(toSkeletonInsert(p, tier, serves))
-        .select("id")
-        .single();
-      if (error) throw error;
-      ids.push(inserted.id);
-      skeletonIds.push(inserted.id);
-      hookById.set(inserted.id, p.hook);
+      }),
+    ]);
+
+    if (insertResult.error) throw insertResult.error;
+    const insertedRows = (insertResult.data ?? []) as { id: string }[];
+    for (const row of insertedRows) skeletonIds.push(row.id);
+    if (insertedRows.length !== missesToInsert.length) {
+      throw new Error("Could not insert all dinner cards");
+    }
+    for (let i = 0; i < missesToInsert.length; i++) {
+      const miss = missesToInsert[i];
+      const insertedId = insertedRows[i].id;
+      ids[miss.index] = insertedId;
+      hookById.set(insertedId, miss.hook);
     }
 
     // The association and brief stay private to this user's session. A shared

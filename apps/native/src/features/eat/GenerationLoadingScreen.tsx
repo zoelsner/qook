@@ -17,7 +17,7 @@ import { todayISO } from '../week/weekDates';
 import { useHaptics } from '../../hooks/useHaptics';
 import { DealingHandLoader } from './DealingHandLoader';
 import { generationErrorMessage } from './generationError';
-import { waitForFirstArt, withFirstArt } from './firstArt';
+import { waitForFirstArt, withFirstArt, hasFirstArt, type ArtFields } from './firstArt';
 
 // The measured plate-spec + image chain runs ~5-12s on the lite model, so a 6s
 // gate revealed the deck before any art existed. Owner accepted the extra wait.
@@ -34,12 +34,23 @@ const scheduleTimer = (ms: number, cb: () => void) => {
   return () => clearTimeout(timer);
 };
 
-// Reveal gate: proposal text is already resolved; wait for card-1 art up to a
-// timeout, then reveal (art timeout → deck shows the monogram anyway). Once art
-// lands, its bytes are prefetched into expo-image's cache; query-cache priming
-// happens in applyFirstArt only after staleness/cancellation guards pass.
-const firstArt = (id: string) =>
-  waitForFirstArt<Recipe>(id, {
+// Reveal gate: proposal text is already resolved; await card-1's shared
+// generate-image promise directly (falling back to bounded polling only if
+// another worker already holds the claim), then prefetch its versioned URL into
+// expo-image's cache. If card 1 already arrived with art (cache hit or fixture),
+// prefetch immediately without invoking generate-image or polling the DB.
+const firstArt = async (proposal: Recipe): Promise<Recipe | ArtFields | null> => {
+  if (hasFirstArt(proposal)) {
+    if (proposal.heroImageUrl) {
+      await Promise.race([
+        ExpoImage.prefetch(proposal.heroImageUrl, { cachePolicy: 'memory-disk' }).catch(() => false),
+        new Promise((resolve) => setTimeout(resolve, FIRST_ART_TIMEOUT_MS)),
+      ]);
+    }
+    return proposal;
+  }
+  return waitForFirstArt<Recipe>(proposal.id, {
+    requestImage: api.requestRecipeImage,
     getRecipe: api.getRecipeById,
     prefetch: (url) => ExpoImage.prefetch(url, { cachePolicy: 'memory-disk' }),
     schedule: scheduleTimer,
@@ -47,13 +58,17 @@ const firstArt = (id: string) =>
     timeoutMs: FIRST_ART_TIMEOUT_MS,
     pollMs: POLL_INTERVAL_MS,
   });
+};
 
 // Prime the shared recipe cache and patch the dealt snapshot by id (never
 // re-run setProposals: initDeck would drop an encore attached meanwhile). Only
 // called after run/cancellation guards pass so a cancelled deal never writes
 // stale data to the shared cache.
-function applyFirstArt(id: string, art: Recipe) {
-  queryClient.setQueryData(['recipe', id], art);
+function applyFirstArt(id: string, art: Recipe | ArtFields) {
+  queryClient.setQueryData<Recipe | null>(['recipe', id], (prev) => {
+    if (prev) return withFirstArt(prev, art);
+    return 'title' in art ? art : prev;
+  });
   const s = useGenerationSession.getState();
   const current = s.deck?.proposals.find((p) => p.id === id);
   if (current) s.reconcileKept(id, withFirstArt(current, art));
@@ -141,7 +156,7 @@ export function GenerationLoadingScreen() {
         proposals.slice(0, PREFETCH_AT_DEAL).forEach((p) => {
           if (p.imageStatus !== 'ready' && !p.heroImageUrl) void api.requestRecipeImage(p.id);
         });
-        const art = proposals[0] ? await firstArt(proposals[0].id) : null;
+        const art = proposals[0] ? await firstArt(proposals[0]) : null;
         if (cancelled || myRun !== runId.current) return;
         if (art) applyFirstArt(proposals[0].id, art);
         success();
@@ -183,7 +198,7 @@ export function GenerationLoadingScreen() {
         proposals.slice(0, PREFETCH_AT_DEAL).forEach((p) => {
           if (p.imageStatus !== 'ready' && !p.heroImageUrl) void api.requestRecipeImage(p.id);
         });
-        const art = proposals[0] ? await firstArt(proposals[0].id) : null;
+        const art = proposals[0] ? await firstArt(proposals[0]) : null;
         if (!mountedRef.current || myRun !== runId.current) return;
         if (art) applyFirstArt(proposals[0].id, art);
         success();

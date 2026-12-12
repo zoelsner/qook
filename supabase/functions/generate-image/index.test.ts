@@ -17,7 +17,7 @@ const dish: DishContract = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-async function scenario(options: { contract?: unknown; legacy?: boolean; claim?: string; publishError?: boolean }, check: (result: {
+async function scenario(options: { contract?: unknown; legacy?: boolean; claim?: string; publishError?: boolean; rowOverride?: Record<string, unknown> }, check: (result: {
   response: Response; claims: number; providerBodies: Record<string, unknown>[]; uploads: number; patches: Record<string, unknown>[];
 }) => void | Promise<void>) {
   for (const [key, value] of Object.entries({ SUPABASE_URL: "http://qook.test", SUPABASE_ANON_KEY: "synthetic", SUPABASE_SERVICE_ROLE_KEY: "synthetic", OPENROUTER_API_KEY: "synthetic", OR_IMAGE_MODEL: "google/gemini-3.1-flash-lite-image" })) Deno.env.set(key, value);
@@ -36,7 +36,7 @@ async function scenario(options: { contract?: unknown; legacy?: boolean; claim?:
         return options.publishError && patch.image_status === "ready" ? json({ message: "synthetic publish failure" }, 500) : new Response(null, { status: 204 });
       }
       assert(url.searchParams.get("select")?.includes("dish_contract"));
-      return json({ id: "11111111-1111-4111-8111-111111111111", title: "Turkey Meatball Black Rice", ingredient_groups: [], workflow_sections: [], proposal_ingredients: ["ground turkey", "black rice", "feta"], proposal_steps: ["Roll ground turkey into meatballs", "Brown the meatballs", "Cook black rice and scatter crumbled feta"], image_status: "pending", dish_contract: options.legacy ? null : options.contract ?? dish });
+      return json({ id: "11111111-1111-4111-8111-111111111111", title: "Turkey Meatball Black Rice", ingredient_groups: [], workflow_sections: [], proposal_ingredients: ["ground turkey", "black rice", "feta"], proposal_steps: ["Roll ground turkey into meatballs", "Brown the meatballs", "Cook black rice and scatter crumbled feta"], image_status: "pending", image_storage_path: null, image_updated_at: null, dish_contract: options.legacy ? null : options.contract ?? dish, ...options.rowOverride });
     }
     if (url.hostname === "openrouter.ai") {
       const body = await req.json(); providerBodies.push(body);
@@ -55,14 +55,20 @@ async function scenario(options: { contract?: unknown; legacy?: boolean; claim?:
   }
 }
 
-Deno.test("HTTP image uses saved components directly with exactly one image call and no text call", () => scenario({}, ({ response, claims, providerBodies, uploads, patches }) => {
+Deno.test("HTTP image uses saved components directly with exactly one image call and no text call", () => scenario({}, async ({ response, claims, providerBodies, uploads, patches }) => {
   assertEquals(response.status, 200);
   assertEquals(claims, 1); assertEquals(providerBodies.length, 1); assertEquals(uploads, 1);
+  assertEquals(providerBodies[0].max_tokens, 4096);
   const payload = JSON.stringify(providerBodies[0]);
   assert(payload.includes("round turkey meatballs: deep amber browned crust"));
   assert(payload.includes("purple-black individual grains"));
   assertEquals(patches[0].image_status, "ready");
   assertEquals(patches[0].dish_contract, undefined, "painting never rewrites the accepted identity");
+  const body = await response.json();
+  assertEquals(body.ok, true);
+  assertEquals(body.status, "ready");
+  assertEquals(body.path, "11111111-1111-4111-8111-111111111111.png");
+  assertEquals(body.imageUpdatedAt, patches[0].image_updated_at);
 }));
 
 Deno.test("HTTP malformed and foreign-ingredient dish contracts fail before any paid claim", async () => {
@@ -78,8 +84,26 @@ Deno.test("HTTP legacy image fallback uses stored method without a text model", 
   assert(JSON.stringify(providerBodies[0]).includes("Roll ground turkey into meatballs"));
 }));
 
-Deno.test("HTTP ready image claim skips all provider work", () => scenario({ claim: "skip" }, async ({ response, providerBodies, uploads }) => {
-  assertEquals(await response.json(), { ok: true, skipped: true });
+Deno.test("HTTP generating image claim skips provider work and reports generating", () => scenario({ claim: "skip" }, async ({ response, providerBodies, uploads }) => {
+  assertEquals(await response.json(), { ok: true, skipped: true, status: "generating" });
+  assertEquals(providerBodies.length, 0); assertEquals(uploads, 0);
+}));
+
+Deno.test("HTTP already-ready image claim returns path and imageUpdatedAt without provider work", () => scenario({
+  claim: "skip",
+  rowOverride: {
+    image_status: "ready",
+    image_storage_path: "11111111-1111-4111-8111-111111111111.jpg",
+    image_updated_at: "2026-12-11T19:05:53.526Z",
+  },
+}, async ({ response, providerBodies, uploads }) => {
+  assertEquals(await response.json(), {
+    ok: true,
+    skipped: true,
+    status: "ready",
+    path: "11111111-1111-4111-8111-111111111111.jpg",
+    imageUpdatedAt: "2026-12-11T19:05:53.526Z",
+  });
   assertEquals(providerBodies.length, 0); assertEquals(uploads, 0);
 }));
 

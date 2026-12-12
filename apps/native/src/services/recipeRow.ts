@@ -17,6 +17,7 @@ import type {
   RecipeTimelineItem,
   Timestamp,
 } from '@qook/shared';
+import { buildMealImageUrl } from './recipeImageUrl';
 
 // Ports supabase/functions/_shared/recipe-map.ts (dbRowToClientRecipe +
 // buildSlug) to the client. Live `recipes` rows are snake_case DB columns;
@@ -214,11 +215,11 @@ export function dbRowToRecipe(
     ...(nutritionalEstimate ? { nutritionalEstimate } : {}),
     // ?v= cache-buster: storage path is stable per recipe and cached for a
     // year, so regenerated art needs a new URL to actually display.
-    heroImageUrl: path
-      ? `${mealImagesBase}/${path}${
-          row.image_updated_at ? `?v=${Date.parse(String(row.image_updated_at))}` : ''
-        }`
-      : undefined,
+    heroImageUrl: buildMealImageUrl(
+      mealImagesBase,
+      path,
+      row.image_updated_at != null ? String(row.image_updated_at) : null,
+    ),
     ownerId,
     imageStatus: String(row.image_status ?? 'pending') as ImageStatus,
     contentStatus: (String(row.content_status ?? 'full')) as ContentStatus,

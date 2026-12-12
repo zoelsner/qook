@@ -43,7 +43,7 @@ export function FoodHeroImage({
       placeholder={blurhash}
       placeholderContentFit="cover"
       contentFit="cover"
-      transition={200}
+      transition={0}
       cachePolicy="memory-disk"
       onError={onError}
       style={[

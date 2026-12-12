@@ -10,7 +10,7 @@ const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { sta
 Deno.test('HTTP proposal stores a private immutable brief and refuses an unsafe cached pantry addition', async () => {
   for (const [key,value] of Object.entries({SUPABASE_URL:'http://qook.test',SUPABASE_ANON_KEY:'synthetic',SUPABASE_SERVICE_ROLE_KEY:'synthetic',OPENROUTER_API_KEY:'synthetic'})) Deno.env.set(key,value);
   const oldFetch = globalThis.fetch;
-  const inserted: Record<string, unknown>[] = []; let privateItems: Record<string, unknown>[] = [];
+  const inserted: Record<string, unknown>[] = []; let privateItems: Record<string, unknown>[] = []; let insertCalls = 0;
   const bad = validRecipe();
   bad.ingredientGroups[0].items.push({item:'peanut oil', quantity:'1 tsp',notes:null,parsed:{canonical_name:'peanut oil',canonical_key:'peanut_oil',amount:1,unit:'tsp',category:'Pantry'}});
   globalThis.fetch = async (input,init) => {
@@ -25,7 +25,17 @@ Deno.test('HTTP proposal stores a private immutable brief and refuses an unsafe 
     if (u.hostname === 'openrouter.ai') return json({choices:[{message:{content:JSON.stringify({proposals:Array.from({length:5},()=>({title:contract.title,cuisine:'Middle Eastern',timeMinutes:12,proteinG:17,hook:'Eggs and sauce',ingredientNames:contract.ingredients,stepOutline:contract.steps,dishContract:{version:1,components:[{ingredientNames:contract.ingredients,form:"set eggs and sauce",appearance:"set white eggs in red tomato sauce with white feta"}],plating:"Eggs nestle in sauce with flatbread to one side."}})),refusal:null})}}]});
     if (u.pathname === '/rest/v1/generation_items') { privateItems=await req.json(); return new Response(null,{status:201}); }
     if (u.pathname === '/rest/v1/recipes') {
-      if(req.method==='POST') { const row=await req.json(); const id=`11111111-1111-4111-8111-11111111111${inserted.length}`; inserted.push({...row,id});return json({id}); }
+      if(req.method==='POST') {
+        insertCalls++;
+        const payload = await req.json();
+        const rows = Array.isArray(payload) ? payload : [payload];
+        const out = rows.map((row) => {
+          const id = `11111111-1111-4111-8111-11111111111${inserted.length}`;
+          inserted.push({ ...row, id });
+          return { id };
+        });
+        return json(Array.isArray(payload) ? out : out[0]);
+      }
       if(u.searchParams.has('title'))return json([{...storedRecipe(bad),id:'unsafe-cache'}]);
       return json(inserted);
     }
@@ -36,7 +46,7 @@ Deno.test('HTTP proposal stores a private immutable brief and refuses an unsafe 
     assertEquals(response.status,200);
     const data=await response.json();assertEquals(data.proposals.length,5);
     assert(data.proposals.every((r:{generationSessionId:string})=>r.generationSessionId===session));
-    assertEquals(privateItems.length,5);assertEquals(inserted.length,5);
+    assertEquals(privateItems.length,5);assertEquals(inserted.length,5);assertEquals(insertCalls,1);
     assertEquals((privateItems[0].prompt_meta as {brief:{avoidIngredients:string[]}}).brief.avoidIngredients,['peanut']);
     assert(inserted.every(row=>!('brief' in row)&&!('context' in row)&&!('prompt_meta' in row)));
   } finally { globalThis.fetch=oldFetch; }
@@ -73,7 +83,7 @@ async function diagnosticScenario(mode: 'invalid-json' | 'invalid-schema' | 'cle
   const logs:string[]=[], inserted:string[]=[], deletions:string[][]=[];
   let failureUpdates=0, modelCalls=0;
   console.error=(...args)=>logs.push(args.join(' '));
-  globalThis.fetch=(input,init)=>Promise.resolve().then(()=>{
+  globalThis.fetch=(input,init)=>Promise.resolve().then(async ()=>{
     const req=new Request(input,init),url=new URL(req.url);
     if(url.pathname==='/auth/v1/user')return json({id:user});
     if(url.pathname==='/rest/v1/generation_sessions') {
@@ -90,7 +100,16 @@ async function diagnosticScenario(mode: 'invalid-json' | 'invalid-schema' | 'cle
     }
     if(url.pathname==='/rest/v1/generation_items')return new Response(null,{status:201});
     if(url.pathname==='/rest/v1/recipes') {
-      if(req.method==='POST') { const id=`11111111-1111-4111-8111-11111111111${inserted.length}`;inserted.push(id);return json({id}); }
+      if(req.method==='POST') {
+        const payload = await req.json();
+        const rows = Array.isArray(payload) ? payload : [payload];
+        const out = rows.map(() => {
+          const id = `11111111-1111-4111-8111-11111111111${inserted.length}`;
+          inserted.push(id);
+          return { id };
+        });
+        return json(Array.isArray(payload) ? out : out[0]);
+      }
       if(req.method==='DELETE') { deletions.push([...inserted]);return json({code:'23503',message:'PRIVATE recipe reference'},409); }
       if(url.searchParams.has('title'))return json([]);
       return json({code:'42501',message:'PRIVATE recipe query'},403);
