@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { computeLayoutMetrics, type EdgeInsets } from './layoutMetrics';
 import {
   centeredGutter,
+  cookModeLayout,
   DECK_INLINE_ACTION_FLEX,
   deckCardLayout,
   deckSplitCopyHeight,
@@ -352,5 +353,33 @@ describe('recipeDetailLayout', () => {
     expect(recipeDetailLayout(recipeOpenSheet, true).split).toBe(false);
     expect(recipeDetailLayout(duoOpenLandscape, true).split).toBe(false);
     expect(recipeDetailLayout(duoOpenPortrait, true).ingredientColumns).toBe(1);
+  });
+});
+
+describe('cookModeLayout', () => {
+  test('open landscape: countertop spread meets at the fold, no ingredient toggle', () => {
+    const c = cookModeLayout(duoOpenLandscape);
+    expect(c.split).toBe(true);
+    expect(c.ingredientToggle).toBe(false);
+    expect(c.leftStart + c.leftPage + c.spineGap / 2).toBe(951 / 2);
+    expect(c.stepColumnWidth).toBe(c.rightPage);
+    expect(c.leadSize).toBe(24);
+  });
+
+  test('open portrait centers a prose step column with the largest type', () => {
+    const c = cookModeLayout(duoOpenPortrait);
+    expect(c.split).toBe(false);
+    expect(c.ingredientToggle).toBe(true);
+    expect(c.stepColumnWidth).toBe(620);
+    expect(c.leadSize).toBe(28);
+    expect(c.restSize).toBe(24);
+  });
+
+  test('phones and closed Duo get one full-width column; short landscape steps type down', () => {
+    const phone = cookModeLayout(iphone16Pro);
+    expect([phone.split, phone.ingredientToggle, phone.leadSize]).toEqual([false, true, 26]);
+    expect(cookModeLayout(duoClosed).stepColumnWidth).toBe(duoClosed.innerWidth);
+    const landscape = cookModeLayout(phoneLandscape);
+    expect([landscape.split, landscape.leadSize, landscape.restSize]).toEqual([false, 22, 18]);
   });
 });

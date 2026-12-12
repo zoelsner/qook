@@ -51,6 +51,7 @@ for (const scenario of scenarios) {
   useWeekPlan.getState().setEnergy('2026-12-10', 'after-work');
   usePrefs.getState().setPartnerName('Housemate');
   useCookSession.getState().setServings(recipe.id, 3);
+  useCookSession.getState().setStepIndex(recipe.id, 2);
   useGenerationSession.getState().setContext('private dinner context');
   useGenerationSession.getState().setProposals([recipe]);
   useSwipeDeck.getState().load([recipe]);
@@ -128,6 +129,7 @@ for (const scenario of scenarios) {
   assert.equal(Object.keys(useWeekPlan.getState().plan).length, cleared ? 0 : 1);
   assert.equal(usePrefs.getState().partnerName, cleared ? null : 'Housemate');
   assert.equal(useCookSession.getState().byRecipe[recipe.id]?.servings, cleared ? undefined : 3);
+  assert.equal(useCookSession.getState().stepIndexByRecipe[recipe.id], cleared ? undefined : 2);
   assert.equal(useGenerationSession.getState().context, cleared ? '' : 'private dinner context');
   assert.equal(useGenerationSession.getState().deck === null, cleared);
   assert.equal(useSwipeDeck.getState().recipes.length, cleared ? 0 : 1);
