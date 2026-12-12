@@ -304,7 +304,7 @@ export function MoreScreen() {
         },
         {
           label: 'Saved recipes',
-          subtitle: "Recipes you've hearted",
+          subtitle: "Recipes you've bookmarked",
           kicker: 'saved',
           onPress: () => {
             press();
@@ -445,7 +445,10 @@ export function MoreScreen() {
   ];
 
   const version = Constants.expoConfig?.version ?? '0.0.0';
-  const build = Constants.nativeBuildVersion ?? Constants.expoConfig?.ios?.buildNumber;
+  const build =
+    Constants.platform?.ios?.buildNumber ??
+    Constants.nativeBuildVersion ??
+    Constants.expoConfig?.ios?.buildNumber;
   // Which JS is running: the OTA update id, or the bundle embedded in the build.
   const bundle = Updates.updateId ? Updates.updateId.slice(0, 8) : 'embedded';
   const apiMode = (Constants.expoConfig?.extra?.apiMode as string) ?? 'mock';
@@ -481,7 +484,7 @@ export function MoreScreen() {
       ))}
 
       <View style={styles.footer}>
-        <Mono size={10} color={palette.textTertiary} style={styles.footerText}>
+        <Mono size={10} color={palette.textSecondary} style={styles.footerText}>
           Qook {version}
           {build ? ` (${build})` : null} · {bundle}
           {__DEV__ ? ` · ${apiMode}` : null}

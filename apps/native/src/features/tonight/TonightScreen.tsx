@@ -355,6 +355,8 @@ function HeroPopulated({
   const isErrorState = readiness === 'retry' || readiness === 'fresh-idea';
   const ctaTone = isErrorState ? 'rust' : 'forest';
   const ctaIconColor = palette.surface;
+  const useFullWidthHook =
+    layout.fullWidthHook || (pick.hook != null && pick.hook.trim().length > 85);
   return (
     <View>
       {/* The dish itself is tappable — title or plate opens the recipe. */}
@@ -397,13 +399,11 @@ function HeroPopulated({
               style={styles.heroUnderline}
             />
           </View>
-          {pick.hook && !layout.fullWidthHook ? (
+          {pick.hook && !useFullWidthHook ? (
             <ItalicText
               size={15}
               color={palette.textSecondary}
-              // The split spread's title column is tall beside its plate:
-              // a third line lets a two-sentence hook finish its thought.
-              numberOfLines={layout.split ? 3 : 2}
+              numberOfLines={3}
               style={styles.heroHook}
             >
               {pick.hook}
@@ -431,11 +431,11 @@ function HeroPopulated({
         </Animated.View>
       </Pressable>
 
-      {pick.hook && layout.fullWidthHook ? (
+      {pick.hook && useFullWidthHook ? (
         <ItalicText
           size={15}
           color={palette.textSecondary}
-          numberOfLines={3}
+          numberOfLines={4}
           style={styles.heroHookFull}
         >
           {pick.hook}
