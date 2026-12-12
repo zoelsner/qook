@@ -28,9 +28,13 @@ const keysOf = (recipes: typeof mockRecipes, date = today) =>
 const keyA = keysOf([recipeA])[0];
 
 let useWeekPlan: typeof import('./weekPlan').useWeekPlan;
-beforeAll(async () => {
-  // Seed persisted cold-start state inside beforeAll so earlier test files
-  // running clearAll() cannot overwrite our fixture before rehydration.
+const seedColdStart = async () => {
+  ({ useWeekPlan } = await import('./weekPlan'));
+  // Simulate a genuine cold start even when an earlier test file already
+  // imported and hydrated useWeekPlan in this Bun process. Write to `disk`
+  // *after* resetting in-memory state so Zustand persist's setState write
+  // doesn't clobber our seeded snapshot before rehydrate() reads it.
+  useWeekPlan.setState({ ...useWeekPlan.getInitialState(), hasHydrated: false });
   disk.set(
     'qook.weekPlan.v1',
     JSON.stringify({
@@ -43,20 +47,27 @@ beforeAll(async () => {
       version: 3,
     }),
   );
-  ({ useWeekPlan } = await import('./weekPlan'));
   await useWeekPlan.persist.rehydrate();
-  for (let i = 0; i < 50 && !useWeekPlan.getState().hasHydrated; i++) await new Promise((r) => setTimeout(r, 5));
+  for (let i = 0; i < 50 && !useWeekPlan.getState().hasHydrated; i++) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+};
+
+beforeAll(async () => {
+  await seedColdStart();
 });
 
 describe('weekPlan store reconciles Shop checks', () => {
-  test('cold start: persisted check survives rehydration', () => {
+  test('cold start: persisted check survives rehydration', async () => {
+    await seedColdStart();
     const s = useWeekPlan.getState();
     expect(s.hasHydrated).toBe(true);
     expect(s.plan[today]?.recipes?.[0]?.id).toBe(recipeA.id);
     expect(s.shopChecked[keyA]).toBe(true);
   });
 
-  test('check does not come back after the recipe leaves the plan and returns', () => {
+  test('check does not come back after the recipe leaves the plan and returns', async () => {
+    await seedColdStart();
     const { appendRecipeAndSelect, clearDay } = useWeekPlan.getState();
     expect(useWeekPlan.getState().shopChecked[keyA]).toBe(true);
     clearDay(today);
@@ -66,9 +77,10 @@ describe('weekPlan store reconciles Shop checks', () => {
     expect(s.plan[today]?.recipes?.[0]?.id).toBe(recipeA.id);
   });
 
-  test('check stays when an unrelated change keeps the ingredient listed', () => {
+  test('check stays when an unrelated change keeps the ingredient listed', async () => {
+    await seedColdStart();
     const { appendRecipeAndSelect, toggleShopChecked } = useWeekPlan.getState();
-    toggleShopChecked(keyA);
+    if (!useWeekPlan.getState().shopChecked[keyA]) toggleShopChecked(keyA);
     expect(useWeekPlan.getState().shopChecked[keyA]).toBe(true);
     appendRecipeAndSelect(tomorrow, recipeB);
     const s = useWeekPlan.getState();
