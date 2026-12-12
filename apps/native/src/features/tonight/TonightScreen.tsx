@@ -51,7 +51,12 @@ export function TonightScreen() {
   const metrics = useLayoutMetrics();
   const todayPlan = plan[today];
   const todayPick = activePickFor(todayPlan);
-  const upcoming = upcomingDays(4, today).slice(1); // next 3 days after today
+  // Wide open-landscape spreads show the full upcoming week in a vertical list;
+  // compact and portrait layouts keep a tight 3-day preview strip.
+  const upcoming = upcomingDays(
+    metrics.formFactor === 'expandedLandscape' ? 7 : 4,
+    today,
+  ).slice(1);
   const recent = recentSelectedDays(plan, today, 5);
   const pickIndex = todayPlan?.pickIndex ?? 0;
   const recipes = todayPlan?.recipes ?? [];
@@ -103,6 +108,7 @@ export function TonightScreen() {
         pickIndex={pickIndex}
         totalPicks={recipes.length}
         layout={layout}
+        showMasthead={!layout.split}
       />
 
       {todayPick ? (
@@ -139,7 +145,12 @@ export function TonightScreen() {
         flush={layout.split && morePicks.length === 0}
       />
 
-      <RecentCooks days={recent} plan={plan} onOpenRecipe={onOpenRecipe} />
+      <RecentCooks
+        days={recent}
+        plan={plan}
+        onOpenRecipe={onOpenRecipe}
+        flush={layout.split && morePicks.length === 0 && !anyUpcoming}
+      />
     </>
   );
 
@@ -150,15 +161,19 @@ export function TonightScreen() {
       maxWidth={!layout.split && metrics.formFactor === 'expandedLandscape' ? 'prose' : 'none'}
     >
       {layout.split ? (
-        // Duo open landscape: a two-page spread around the physical fold —
-        // tonight's dish on the left page, swaps/upcoming/history on the right.
-        <View style={styles.spread}>
-          <View style={{ width: layout.heroColumnWidth }}>{hero}</View>
-          <View style={styles.spine}>
-            <View style={styles.spineRule} />
+        // Duo open landscape: shared full-width masthead over a two-page
+        // spread around the physical fold so both pages share one top baseline.
+        <>
+          <TonightMasthead today={today} />
+          <View style={{ height: spacing.lg }} />
+          <View style={styles.spread}>
+            <View style={{ width: layout.heroColumnWidth }}>{hero}</View>
+            <View style={styles.spine}>
+              <View style={styles.spineRule} />
+            </View>
+            <View style={{ width: layout.sideColumnWidth }}>{secondary}</View>
           </View>
-          <View style={{ width: layout.sideColumnWidth }}>{secondary}</View>
-        </View>
+        </>
       ) : (
         <>
           {hero}
@@ -169,28 +184,10 @@ export function TonightScreen() {
   );
 }
 
-function TonightHeader({
-  today,
-  hasPick,
-  pickIndex,
-  totalPicks,
-  layout,
-}: {
-  today: ISODate;
-  hasPick: boolean;
-  pickIndex: number;
-  totalPicks: number;
-  layout: TonightLayout;
-}) {
-  const subtitle =
-    totalPicks > 1
-      ? `SPOTLIGHT ${pickIndex + 1}/${totalPicks} READY`
-      : totalPicks === 1
-        ? 'READY TO COOK'
-        : 'NOTHING YET';
+function TonightMasthead({ today }: { today: ISODate }) {
   const { weekday, month, day } = formatDayShort(today);
   return (
-    <View style={styles.headerBlock}>
+    <View>
       <View style={styles.masthead}>
         <DisplayText size={20} color={palette.ink}>qook</DisplayText>
         <Mono size={10} color={palette.textSecondary}>
@@ -198,12 +195,43 @@ function TonightHeader({
         </Mono>
       </View>
       <View style={styles.mastheadRule} />
+    </View>
+  );
+}
+
+function TonightHeader({
+  today,
+  hasPick,
+  pickIndex,
+  totalPicks,
+  layout,
+  showMasthead,
+}: {
+  today: ISODate;
+  hasPick: boolean;
+  pickIndex: number;
+  totalPicks: number;
+  layout: TonightLayout;
+  showMasthead: boolean;
+}) {
+  const subtitle =
+    totalPicks > 1
+      ? `SPOTLIGHT ${pickIndex + 1}/${totalPicks} READY`
+      : totalPicks === 1
+        ? 'READY TO COOK'
+        : 'NOTHING YET';
+  if (!showMasthead && hasPick) {
+    return null;
+  }
+  return (
+    <View style={styles.headerBlock}>
+      {showMasthead ? <TonightMasthead today={today} /> : null}
       {/* When a pick exists, the recipe title becomes the screen's headline
           (see HeroPopulated) — the static "Tonight" title/kicker/brushstroke
           only render here for the no-pick/empty state. */}
       {hasPick ? null : (
         <>
-          <View style={{ height: spacing.md }} />
+          {showMasthead ? <View style={{ height: spacing.md }} /> : null}
           <View style={styles.kickerRow}>
             <Mono size={10} bold color={palette.accentDeep}>
               TONIGHT
@@ -312,13 +340,13 @@ function HeroPopulated({
           ? 'Open this dish to finish writing its ingredients and steps.'
           : readiness === 'finishing'
             ? 'Writing your full ingredients and steps now \u2014 tap to check in.'
-            : 'Tonight\u2019s pick \u2014 you\u2019re one tap from the stove.';
+            : null;
   const isErrorState = readiness === 'retry' || readiness === 'fresh-idea';
   const ctaTone = isErrorState
     ? 'rust'
-    : readiness === 'unfinished'
-      ? 'forest'
-      : 'ghost';
+    : readiness === 'finishing'
+      ? 'ghost'
+      : 'forest';
   const ctaIconColor = ctaTone === 'ghost' ? palette.primary : palette.surface;
   return (
     <View>
@@ -406,7 +434,11 @@ function HeroPopulated({
       <MenuRow label="Serves" value={String(pick.servings)} />
       <MenuRow label="Cuisine" value={pick.cuisine} />
       {protein != null ? (
-        <BodyText size={12} color={palette.textSecondary}>
+        <BodyText
+          size={11}
+          color={palette.textTertiary}
+          style={styles.proteinDisclaimer}
+        >
           Protein is an estimate per serving.
         </BodyText>
       ) : null}
@@ -418,10 +450,14 @@ function HeroPopulated({
         onPress={onOpen}
         trailingIcon={<ArrowRight size={14} color={ctaIconColor} />}
       />
-      <View style={{ height: spacing.sm }} />
-      <ItalicText size={14} style={styles.heroAside}>
-        {asideCopy}
-      </ItalicText>
+      {asideCopy ? (
+        <>
+          <View style={{ height: spacing.sm }} />
+          <ItalicText size={14} style={styles.heroAside}>
+            {asideCopy}
+          </ItalicText>
+        </>
+      ) : null}
     </View>
   );
 }
@@ -532,13 +568,53 @@ function UpcomingStrip({
   plan: Record<ISODate, DayPlan>;
   onOpenRecipe: (id: string) => void;
   onOpenWeek: () => void;
-  columns: 0 | 3;
+  columns: 0 | 1 | 3;
   flush: boolean;
 }) {
   const anyPlanned = days.some(
     (d) => plan[d]?.energy || (plan[d]?.recipes?.length ?? 0) > 0,
   );
   if (!anyPlanned) return null;
+
+  if (columns === 1) {
+    // Duo open-landscape right page: vertical editorial list matching the rest
+    // of the spread — no clipped horizontal cards or giant empty boxes.
+    return (
+      <View>
+        {flush ? null : <View style={{ height: spacing.xl }} />}
+        <View style={styles.upcomingHeader}>
+          <Mono size={10} bold color={palette.accentDeep}>
+            UPCOMING
+          </Mono>
+          <Pressable
+            onPress={onOpenWeek}
+            hitSlop={8}
+            style={styles.upcomingWeekLink}
+            accessibilityRole="button"
+            accessibilityLabel="Open full week"
+          >
+            <Mono size={10} color={palette.textSecondary}>
+              OPEN WEEK
+            </Mono>
+            <ChevronRight size={12} color={palette.textSecondary} strokeWidth={2} />
+          </Pressable>
+        </View>
+        <View style={{ height: spacing.sm }} />
+        <View style={styles.upcomingList}>
+          {days.map((date, idx) => (
+            <UpcomingListRow
+              key={date}
+              date={date}
+              day={plan[date]}
+              isLast={idx === days.length - 1}
+              onOpenRecipe={onOpenRecipe}
+              onOpenWeek={onOpenWeek}
+            />
+          ))}
+        </View>
+      </View>
+    );
+  }
 
   const cards = days.map((date) => (
     <UpcomingCard
@@ -547,7 +623,7 @@ function UpcomingStrip({
       day={plan[date]}
       onOpenRecipe={onOpenRecipe}
       onOpenWeek={onOpenWeek}
-      fill={columns > 0}
+      fill={columns === 3}
     />
   ));
 
@@ -558,7 +634,7 @@ function UpcomingStrip({
         UPCOMING
       </Mono>
       <View style={{ height: spacing.sm }} />
-      {columns > 0 ? (
+      {columns === 3 ? (
         // Wide single column (Duo open portrait): three equal cards, no scroller.
         <View style={styles.upcomingGrid}>{cards}</View>
       ) : (
@@ -571,6 +647,106 @@ function UpcomingStrip({
         </ScrollView>
       )}
     </View>
+  );
+}
+
+function UpcomingListRow({
+  date,
+  day,
+  isLast,
+  onOpenRecipe,
+  onOpenWeek,
+}: {
+  date: ISODate;
+  day: DayPlan | undefined;
+  isLast: boolean;
+  onOpenRecipe: (id: string) => void;
+  onOpenWeek: () => void;
+}) {
+  const pick = activePickFor(day);
+  const art = useRecipeArt(pick ?? undefined);
+
+  useEffect(() => {
+    if (pick?.id && isRecipeArtMissing(art) && !hasRequestedRecipeArt(pick.id)) {
+      void api.requestRecipeImage(pick.id);
+    }
+  }, [pick?.id, art]);
+
+  const { weekday, month, day: d } = formatDayShort(date);
+  const accessibilityLabel = pick
+    ? `${weekday}: ${pick.title}`
+    : day?.energy
+      ? `${weekday}: tagged, not drafted yet`
+      : `${weekday}: no plans`;
+
+  if (!pick) {
+    return (
+      <Pressable
+        onPress={onOpenWeek}
+        style={({ pressed }) => [
+          styles.upcomingRowOpen,
+          isLast ? styles.recentRowLast : null,
+          pressed ? { opacity: 0.72 } : null,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+      >
+        <Mono size={9} bold color={day?.energy ? palette.accentDeep : palette.textSecondary}>
+          {weekday} · {month} {d}
+        </Mono>
+        <View style={styles.upcomingOpenRight}>
+          <BodyText
+            size={13}
+            weight="medium"
+            color={day?.energy ? palette.textSecondary : palette.textTertiary}
+            numberOfLines={1}
+          >
+            {day?.energy ? 'Tagged · draft in Week' : 'Open'}
+          </BodyText>
+          <ChevronRight size={14} color={palette.textTertiary} strokeWidth={2} />
+        </View>
+      </Pressable>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={() => onOpenRecipe(pick.id)}
+      style={({ pressed }) => [
+        styles.upcomingRowPlanned,
+        isLast ? styles.recentRowLast : null,
+        pressed ? { opacity: 0.8 } : null,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
+      <Vignette
+        size={56}
+        localKey={art?.localImageKey as SeedMealKey | undefined}
+        remoteUrl={art?.heroImageUrl}
+        blurhash={art?.blurhash}
+        imageStatus={art?.imageStatus}
+        title={pick.title}
+      />
+      <View style={styles.upcomingRowCopy}>
+        <Mono size={9} bold color={palette.accentDeep}>
+          {weekday} · {month} {d}
+        </Mono>
+        <View style={{ height: 2 }} />
+        <BodyText
+          size={15}
+          weight="semi"
+          color={palette.ink}
+          numberOfLines={2}
+        >
+          {pick.title}
+        </BodyText>
+        <BodyText size={12} color={palette.textSecondary} numberOfLines={1}>
+          {pick.timeMinutes} min · Serves {pick.servings}
+        </BodyText>
+      </View>
+      <ChevronRight size={16} color={palette.textTertiary} strokeWidth={2} />
+    </Pressable>
   );
 }
 
@@ -663,16 +839,18 @@ function RecentCooks({
   days,
   plan,
   onOpenRecipe,
+  flush = false,
 }: {
   days: ISODate[];
   plan: Record<ISODate, DayPlan>;
   onOpenRecipe: (id: string) => void;
+  flush?: boolean;
 }) {
   if (days.length === 0) return null;
 
   return (
     <View>
-      <View style={{ height: spacing.xl }} />
+      {flush ? null : <View style={{ height: spacing.xl }} />}
       <Mono size={10} bold color={palette.accentDeep}>
         YOU&rsquo;VE COOKED
       </Mono>
@@ -829,6 +1007,9 @@ const styles = StyleSheet.create({
   heroAside: {
     textAlign: 'left',
   },
+  proteinDisclaimer: {
+    marginTop: 6,
+  },
   sectionDivider: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -889,6 +1070,49 @@ const styles = StyleSheet.create({
   },
   upcomingVignette: {
     alignSelf: 'center',
+  },
+  upcomingHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  upcomingWeekLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  upcomingList: {
+    borderRadius: 18,
+    backgroundColor: palette.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.glassBorder,
+    paddingHorizontal: spacing.md,
+  },
+  upcomingRowPlanned: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    paddingVertical: spacing.sm + 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(42, 58, 38, 0.08)',
+  },
+  upcomingRowOpen: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(42, 58, 38, 0.08)',
+  },
+  upcomingRowCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  upcomingOpenRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   recentList: {
     borderRadius: 18,
