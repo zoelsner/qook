@@ -6,9 +6,12 @@ import { MODELS, OR_ENDPOINT, orHeaders } from "../_shared/openrouter.ts";
 import { ERRORS, errorResponse } from "../_shared/errors.ts";
 import { claimImageAttempt, type ImageClaim } from "./attempt.ts";
 
-// Effective model is the OR_IMAGE_MODEL secret (google/gemini-3.1-flash-lite-image
-// since the 2026-07-11 bake-off: same artist's hand, half the price, 4-9s vs ~14s).
+// Fallback cost estimate when OpenRouter omits usage.cost in its response.
 const IMAGE_PRICE_USD = 0.034;
+// Cap completion tokens (reasoning + image tokens) so OpenRouter never reserves
+// a model's full output window per concurrent call (prevents 402
+// in_flight_budget_exhausted under parallel prefetch on Nano Banana 3).
+const IMAGE_MAX_TOKENS = 4096;
 
 // Storage path and the DB's image_storage_path must agree with the actual
 // bytes' MIME type — hardcoding .png silently wrote mismatched extensions
@@ -67,7 +70,7 @@ Deno.serve(async (req) => {
   const { data: row, error } = await admin
     .from("recipes")
     .select(
-      "id, title, ingredient_groups, workflow_sections, proposal_ingredients, proposal_steps, dish_contract, image_status, image_attempt_count",
+      "id, title, ingredient_groups, workflow_sections, proposal_ingredients, proposal_steps, dish_contract, image_status, image_storage_path, image_updated_at, image_attempt_count",
     )
     .eq("id", recipeId)
     .single();
@@ -119,9 +122,26 @@ Deno.serve(async (req) => {
     );
   }
   if (claim === "skip") {
-    return new Response(JSON.stringify({ ok: true, skipped: true }), {
-      headers: { "Content-Type": "application/json" },
-    });
+    const readyPath =
+      row.image_status === "ready" && typeof row.image_storage_path === "string" && row.image_storage_path
+        ? row.image_storage_path
+        : null;
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        skipped: true,
+        status: readyPath ? "ready" : "generating",
+        ...(readyPath
+          ? {
+            path: readyPath,
+            imageUpdatedAt: typeof row.image_updated_at === "string" ? row.image_updated_at : null,
+          }
+          : {}),
+      }),
+      {
+        headers: { "Content-Type": "application/json" },
+      },
+    );
   }
 
   try {
@@ -135,15 +155,17 @@ Deno.serve(async (req) => {
       proposalSteps: row.proposal_steps,
       dishContract,
     });
+    const genStart = Date.now();
     const resp = await fetch(OR_ENDPOINT, {
       method: "POST",
-      // 60s hard cap: observed generations run ~19s; a hung fetch must not
+      // 60s hard cap: observed generations run ~4-19s; a hung fetch must not
       // strand image_status='generating'. On abort the catch below marks 'failed'.
       signal: AbortSignal.timeout(60_000),
       headers: orHeaders(),
       body: JSON.stringify({
         model: MODELS.image(),
         modalities: ["image", "text"],
+        max_tokens: IMAGE_MAX_TOKENS,
         messages: [
           {
             role: "user",
@@ -157,35 +179,56 @@ Deno.serve(async (req) => {
     });
     if (!resp.ok) throw new Error(`image gen ${resp.status}: ${await resp.text()}`);
     const json = await resp.json();
+    const genMs = Date.now() - genStart;
     const { bytes, mime } = extractImageBytes(json);
 
     const path = `${recipeId}.${extensionForMime(mime)}`;
+    const uploadStart = Date.now();
     const up = await admin.storage.from("meal-images").upload(path, bytes, {
       contentType: mime,
       upsert: true,
       cacheControl: "31536000",
     });
     if (up.error) throw up.error;
+    const uploadMs = Date.now() - uploadStart;
 
+    const imageUpdatedAt = new Date().toISOString();
     const { error: publishError } = await admin.from("recipes").update({
       image_status: "ready",
       image_storage_path: path,
-      image_updated_at: new Date().toISOString(),
+      image_updated_at: imageUpdatedAt,
       last_image_prompt: prompt,
     }).eq("id", recipeId);
     if (publishError) throw new Error("Could not publish generated meal image");
 
+    const usage = (json as {
+      usage?: {
+        cost?: number;
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        completion_tokens_details?: { reasoning_tokens?: number };
+      };
+    })?.usage;
     console.log(
       JSON.stringify({
         tag: "or_cost",
         label: "image",
         model: MODELS.image(),
-        usd: IMAGE_PRICE_USD,
+        usd: typeof usage?.cost === "number" ? usage.cost : IMAGE_PRICE_USD,
+        bytes: bytes.length,
+        genMs,
+        uploadMs,
+        promptTokens: usage?.prompt_tokens ?? null,
+        completionTokens: usage?.completion_tokens ?? null,
+        reasoningTokens: usage?.completion_tokens_details?.reasoning_tokens ?? null,
       }),
     );
-    return new Response(JSON.stringify({ ok: true, path }), {
-      headers: { "Content-Type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({ ok: true, status: "ready", path, imageUpdatedAt }),
+      {
+        headers: { "Content-Type": "application/json" },
+      },
+    );
   } catch (err) {
     await admin.from("recipes").update({
       image_status: "failed",

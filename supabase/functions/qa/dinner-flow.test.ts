@@ -127,9 +127,15 @@ async function flow(options: FlowOptions, verify: (s: {
     }
     assertEquals(url.pathname, "/rest/v1/recipes");
     if (req.method === "POST") {
-      if (options.preAssociationFailure && recipes.size === 2) return json({ message: "PRIVATE failed skeleton insert" }, 403);
-      const row = await req.json(), id = `11111111-1111-4111-8111-11111111111${recipes.size}`;
-      recipes.set(id, { ...row, id }); return json({ id });
+      const payload = await req.json();
+      const rows = Array.isArray(payload) ? payload : [payload];
+      const toCommit = options.preAssociationFailure ? rows.slice(0, 2) : rows;
+      const out = toCommit.map((row) => {
+        const id = `11111111-1111-4111-8111-11111111111${recipes.size}`;
+        recipes.set(id, { ...row, id });
+        return { id };
+      });
+      return json(Array.isArray(payload) ? out : out[0]);
     }
     if (req.method === "DELETE") {
       assertEquals(status, "failed");

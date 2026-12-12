@@ -81,7 +81,7 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
     insets: measured ? { top: 0, left: 0, right: 0, bottom: insets.bottom } : undefined,
   });
   const queryClient = useQueryClient();
-  const { data: fetchedRecipe, isLoading, isError, refetch } = useQuery({
+  const { data: fetchedRecipe, isLoading, refetch } = useQuery({
     queryKey: ['recipe', recipeId],
     queryFn: () => api.getRecipeById(recipeId),
     refetchOnMount: 'always',
@@ -235,9 +235,9 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
             paddingBottom: spacing.lg,
           }}
         >
-          {isLoading ? (
+          {isLoading && !recipe ? (
             <LoadingState />
-          ) : isError || !recipe ? (
+          ) : !recipe ? (
             <View style={styles.section}>
               <BodyText>Couldn’t load this recipe. Check your connection and try again.</BodyText>
               <PolishedButton label="Try again" onPress={() => { void refetch(); }} />

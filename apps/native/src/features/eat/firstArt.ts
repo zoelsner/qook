@@ -1,9 +1,10 @@
 import type { Recipe } from '@qook/shared';
+import type { RecipeImageResult } from '../../services/recipeImageRequests';
 
 // The deal screen's reveal gate for card 1. Pure (every side effect injected) so
 // it stays bun-testable with no RN/Expo imports.
 
-type ArtFields = Pick<Recipe, 'heroImageUrl' | 'imageStatus' | 'blurhash' | 'localImageKey'>;
+export type ArtFields = Pick<Recipe, 'heroImageUrl' | 'imageStatus' | 'blurhash' | 'localImageKey'>;
 
 // Matches recipeArtState.isRecipeArtMissing: a dish has renderable art iff it
 // has either a remote hero URL or a bundled local seed key.
@@ -12,6 +13,10 @@ export function hasFirstArt(r: ArtFields | null | undefined): boolean {
 }
 
 export interface FirstArtDeps<T extends ArtFields> {
+  // Optional shared in-flight generate-image promise. When it returns 'ready'
+  // directly, waitForFirstArt skips all getRecipe polling and prefetches the
+  // returned versioned URL immediately.
+  requestImage?: (id: string) => Promise<RecipeImageResult>;
   getRecipe: (id: string) => Promise<T | null>;
   // Pull the image bytes into expo-image's cache; may resolve false or reject.
   prefetch: (url: string) => Promise<unknown>;
@@ -60,16 +65,42 @@ function raceWithBudget<R>(
   });
 }
 
-// Polls until card 1 reports renderable art (or terminal failure), then
-// prefetches remote bytes into expo-image's cache. One shared deadline caps
-// getRecipe reads, poll delays, and prefetch so the gate never exceeds
-// timeoutMs or hangs on a stalled read. Cache priming stays in the caller after
-// staleness/cancellation guards.
+// Awaits card 1's shared generate-image promise directly when available (zero
+// DB polling), falling back to bounded getRecipe polling only if another worker
+// already owns the claim ('generating'). One shared deadline caps everything so
+// the gate never exceeds timeoutMs or hangs on a stalled read.
 export async function waitForFirstArt<T extends ArtFields>(
   id: string,
   deps: FirstArtDeps<T>,
-): Promise<T | null> {
+): Promise<T | ArtFields | null> {
   const deadline = deps.now() + deps.timeoutMs;
+
+  if (deps.requestImage) {
+    const remainingForRequest = deadline - deps.now();
+    if (remainingForRequest <= 0) return null;
+    const reqResult = await raceWithBudget(
+      deps.requestImage(id).catch((): RecipeImageResult => ({ status: 'failed' })),
+      remainingForRequest,
+      deps.schedule,
+    );
+    if (reqResult === TIMEOUT) return null;
+    if (reqResult.status === 'failed') {
+      return { imageStatus: 'failed' };
+    }
+    if (reqResult.status === 'ready') {
+      const remainingForPrefetch = deadline - deps.now();
+      if (remainingForPrefetch > 0) {
+        await raceWithBudget(
+          deps.prefetch(reqResult.heroImageUrl).catch(() => false),
+          remainingForPrefetch,
+          deps.schedule,
+        );
+      }
+      return { imageStatus: 'ready', heroImageUrl: reqResult.heroImageUrl };
+    }
+    // reqResult.status === 'generating' → fall through to bounded polling below.
+  }
+
   while (true) {
     const remainingForRead = deadline - deps.now();
     if (remainingForRead <= 0) return null;

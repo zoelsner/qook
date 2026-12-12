@@ -154,6 +154,52 @@ describe('waitForFirstArt', () => {
     expect(h.calls.fetched).toBe(9);
     expect(h.calls.activeTimers).toBe(0);
   });
+
+  test('direct requestImage ready skips getRecipe polling completely and prefetches versioned URL', async () => {
+    const h = harness([pending], async () => true);
+    h.deps.requestImage = async () => {
+      h.advance(3800);
+      return { status: 'ready', heroImageUrl: URL };
+    };
+    const r = await waitForFirstArt('r1', h.deps);
+    expect(r).toEqual({ imageStatus: 'ready', heroImageUrl: URL });
+    expect(h.calls.fetched).toBe(0);
+    expect(h.calls.prefetched).toEqual([URL]);
+    expect(h.now()).toBe(3800);
+    expect(h.calls.activeTimers).toBe(0);
+  });
+
+  test('direct requestImage failed exits immediately without polling', async () => {
+    const h = harness([pending], async () => true);
+    h.deps.requestImage = async () => ({ status: 'failed' });
+    expect(await waitForFirstArt('r1', h.deps)).toEqual({ imageStatus: 'failed' });
+    expect(h.calls.fetched).toBe(0);
+    expect(h.calls.prefetched).toEqual([]);
+    expect(h.calls.activeTimers).toBe(0);
+  });
+
+  test('direct requestImage generating falls back to bounded getRecipe polling within shared budget', async () => {
+    const h = harness([pending, ready], async () => true);
+    h.deps.requestImage = async () => {
+      h.advance(500);
+      return { status: 'generating' };
+    };
+    const r = await waitForFirstArt('r1', h.deps);
+    expect(r).toEqual(ready);
+    expect(h.calls.fetched).toBe(2);
+    expect(h.calls.prefetched).toEqual([URL]);
+    expect(h.now()).toBe(1700);
+    expect(h.calls.activeTimers).toBe(0);
+  });
+
+  test('hung requestImage is capped at the 10s deadline with no dangling timers', async () => {
+    const h = harness([pending], async () => true);
+    h.deps.requestImage = () => new Promise(() => {});
+    expect(await waitForFirstArt('r1', h.deps)).toBe(null);
+    expect(h.calls.fetched).toBe(0);
+    expect(h.now()).toBe(10000);
+    expect(h.calls.activeTimers).toBe(0);
+  });
 });
 
 describe('withFirstArt', () => {

@@ -2,6 +2,10 @@ import { usePrefs } from '../stores/prefs';
 import { localAccount } from './localAccount';
 import { supabase } from './supabase';
 import { userPreferencesRow } from './userPreferencesPayload';
+import {
+  isUserPreferencesSynced,
+  markUserPreferencesSynced,
+} from './userPreferencesSyncState';
 
 export async function syncUserPreferences(): Promise<void> {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -11,10 +15,13 @@ export async function syncUserPreferences(): Promise<void> {
 
   await localAccount.assertOwner(userId);
   const prefs = usePrefs.getState();
+  const row = userPreferencesRow(prefs);
+  if (isUserPreferencesSynced(userId, row)) return;
+
   const { error } = await supabase.from('user_preferences').upsert(
     {
       user_id: userId,
-      ...userPreferencesRow(prefs),
+      ...row,
     },
     { onConflict: 'user_id' }
   );
@@ -25,4 +32,5 @@ export async function syncUserPreferences(): Promise<void> {
       "We couldn't save your preferences. Check your connection and try again."
     );
   }
+  markUserPreferencesSynced(userId, row);
 }
