@@ -139,7 +139,9 @@ export const useWeekPlan = create<WeekPlanState>()(
         set((state) => {
           const day = state.plan[date];
           if (day?.recipes?.[day.pickIndex ?? 0]?.id !== recipeId) return state;
-          return { plan: { ...state.plan, [date]: { ...day, cookedAt: new Date().toISOString() } } };
+          // A cooked dinner counts as chosen, so it always reaches YOU'VE COOKED.
+          const now = new Date().toISOString();
+          return { plan: { ...state.plan, [date]: { ...day, selectedAt: day.selectedAt ?? now, cookedAt: now } } };
         }),
 
       appendRecipeAndSelect: (date, recipe, servings) => {

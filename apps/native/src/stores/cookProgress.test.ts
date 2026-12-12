@@ -24,6 +24,7 @@ describe('weekPlan.markCooked', () => {
     expect(useWeekPlan.getState().plan[today].cookedAt).toBeUndefined();
     useWeekPlan.getState().markCooked(today, recipeA.id);
     expect(typeof useWeekPlan.getState().plan[today].cookedAt).toBe('string');
+    expect(typeof useWeekPlan.getState().plan[today].selectedAt).toBe('string');
     useWeekPlan.getState().clearAll();
   });
 });

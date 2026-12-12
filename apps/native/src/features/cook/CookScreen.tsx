@@ -216,6 +216,11 @@ export function CookScreen({ recipeId }: { recipeId: string }) {
         layout={layout}
         checkedIds={checkedIds}
         onToggleIngredient={toggleIngredient}
+        scaledNote={
+          recipe.servings > 0 && servings !== recipe.servings
+            ? `Amounts on the chips serve ${servings}. The step text and timing are written for the original ${recipe.servings}.`
+            : null
+        }
         timer={step.durationMin ? timers[step.index] ?? idleTimer(step.durationMin) : null}
         onTimer={(fn) => updateTimer(step, fn)}
       />
@@ -409,6 +414,7 @@ function StepView({
   layout,
   checkedIds,
   onToggleIngredient,
+  scaledNote,
   timer,
   onTimer,
 }: {
@@ -416,6 +422,7 @@ function StepView({
   layout: CookModeLayout;
   checkedIds: Record<string, boolean>;
   onToggleIngredient: (rowId: string) => void;
+  scaledNote: string | null;
   timer: CookTimer | null;
   onTimer: (fn: (t: CookTimer, now: number) => CookTimer) => void;
 }) {
@@ -472,6 +479,11 @@ function StepView({
             );
           })}
         </View>
+      ) : null}
+      {scaledNote && step.ingredients.length > 0 ? (
+        <BodyText size={13} color={palette.textSecondary}>
+          {scaledNote}
+        </BodyText>
       ) : null}
       {timer && step.durationMin ? (
         <TimerStrip durationMin={step.durationMin} timer={timer} onTimer={onTimer} />

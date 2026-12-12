@@ -127,6 +127,77 @@ describe('flattenCookSteps', () => {
   });
 });
 
+const PANTRY = {
+  id: 'r2',
+  title: 'Pantry Chili',
+  servings: 2,
+  ingredients: [
+    {
+      title: 'Main',
+      role: 'main',
+      items: [
+        { item: 'canned tuna in olive oil', quantity: '1 can' },
+        { item: 'fire-roasted diced tomatoes', quantity: '1 can' },
+        { item: 'tomato paste', quantity: '2 tbsp' },
+        { item: 'kidney beans', quantity: '1 can' },
+        { item: 'chicken broth', quantity: '1 cup' },
+        { item: 'miso paste', quantity: '1 tbsp' },
+        { item: 'soy sauce', quantity: '1 tbsp' },
+        { item: 'sucuk (turkish garlic sausage), sliced', quantity: '4 oz' },
+        { item: 'mayo or yogurt', quantity: '2 tbsp' },
+        { item: 'neutral oil', quantity: '1 tbsp' },
+      ],
+    },
+  ],
+  steps: [
+    {
+      title: 'Cook',
+      objective: '',
+      steps: [
+        { instruction: 'Add tomatoes, drained beans, broth.', durationMin: 5 },
+        { instruction: 'Whisk miso and soy. Toss with the sauce.', durationMin: 1 },
+        { instruction: 'Heat 1 tbsp oil; render sucuk. Drain tuna and fold in yogurt.', durationMin: 3 },
+        { instruction: 'Stir in tomato paste.', durationMin: 1 },
+      ],
+    },
+  ],
+} as unknown as Recipe;
+
+describe('ingredient matching on real-world names', () => {
+  const pantry = (stepIdx: number) => flattenCookSteps(PANTRY)[stepIdx].ingredients.map((i) => i.name);
+
+  test('punctuation ends a phrase: "beans, broth" is beans and broth', () => {
+    expect(pantry(0)).toEqual(['fire-roasted diced tomatoes', 'kidney beans', 'chicken broth']);
+  });
+
+  test('a base names its form ("miso", "soy"), but "the sauce" alone does not', () => {
+    expect(pantry(1)).toEqual(['miso paste', 'soy sauce']);
+  });
+
+  test('descriptive names match on the ingredient itself; a lone form noun matches its only row', () => {
+    expect(pantry(2)).toEqual([
+      'canned tuna in olive oil',
+      'sucuk (turkish garlic sausage), sliced',
+      'mayo or yogurt',
+      'neutral oil',
+    ]);
+  });
+
+  test('a base that is its own row ("tomatoes") never stands in for its form', () => {
+    expect(pantry(0).includes('tomato paste')).toBe(false);
+    expect(pantry(3)).toEqual(['tomato paste']);
+  });
+
+  test('a lone form noun shared by several rows stays ambiguous', () => {
+    // RECIPE has neutral, sesame and olive oil: a bare "oil" names none of them.
+    const steps = flattenCookSteps({
+      ...RECIPE,
+      steps: [{ title: 'Cook', objective: '', steps: [{ instruction: 'Heat the oil.', durationMin: 1 }] }],
+    } as Recipe);
+    expect(steps[0].ingredients).toEqual([]);
+  });
+});
+
 describe('clampStepIndex', () => {
   test('keeps a saved step inside the recipe', () => {
     expect(clampStepIndex(3, 6)).toBe(3);

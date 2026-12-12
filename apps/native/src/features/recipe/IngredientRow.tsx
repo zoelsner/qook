@@ -38,54 +38,59 @@ export function IngredientRow({
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       accessibilityLabel={[quantity, name, note].filter(Boolean).join(', ')}
-      style={({ pressed }) => [
-        styles.row,
-        half ? styles.half : null,
-        pressed ? styles.pressed : null,
-      ]}
+      style={[styles.row, half ? styles.half : null]}
     >
-      <View style={styles.top}>
-        <SquareCheckbox checked={checked} size={CHECKBOX} />
-        <BodyText
-          size={16}
-          weight="semi"
-          color={checked ? palette.textTertiary : palette.ink}
-          style={[styles.name, checked ? styles.struck : null]}
-        >
-          {name}
-        </BodyText>
-        {quantity ? (
-          <BodyText
-            size={13}
-            weight="medium"
-            color={checked ? palette.textTertiary : palette.textSecondary}
-            style={[styles.qty, checked ? styles.struck : null]}
-          >
-            {quantity}
-          </BodyText>
-        ) : null}
-      </View>
-      {note ? (
-        <BodyText
-          size={13}
-          color={checked ? palette.textTertiary : palette.textSecondary}
-          style={styles.note}
-        >
-          {note}
-        </BodyText>
-      ) : null}
+      {({ pressed }) => (
+        <View style={[styles.inner, pressed ? styles.pressed : null]}>
+          <View style={styles.top}>
+            <SquareCheckbox checked={checked} size={CHECKBOX} />
+            <BodyText
+              size={16}
+              weight="semi"
+              color={checked ? palette.textTertiary : palette.ink}
+              style={[styles.name, checked ? styles.struck : null]}
+            >
+              {name}
+            </BodyText>
+            {quantity ? (
+              <BodyText
+                size={13}
+                weight="medium"
+                color={checked ? palette.textTertiary : palette.textSecondary}
+                style={[styles.qty, checked ? styles.struck : null]}
+              >
+                {quantity}
+              </BodyText>
+            ) : null}
+          </View>
+          {note ? (
+            <BodyText
+              size={13}
+              color={checked ? palette.textTertiary : palette.textSecondary}
+              style={styles.note}
+            >
+              {note}
+            </BodyText>
+          ) : null}
+        </View>
+      )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
+  // Square outer row carries the divider; the rounded inner fill takes the
+  // press tint, so the hairline never curves up at the corners.
   row: {
-    paddingVertical: 12,
+    paddingVertical: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: palette.ingredientRowBorder,
+  },
+  inner: {
+    paddingVertical: 8,
     paddingHorizontal: 8,
     marginHorizontal: -4,
     borderRadius: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: palette.ingredientRowBorder,
   },
   half: {
     width: '48%',
