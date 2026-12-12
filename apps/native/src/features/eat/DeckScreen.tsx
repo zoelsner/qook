@@ -369,6 +369,13 @@ export function DeckScreen() {
 
   const keptCount = deck.kept.length;
   const exhausted = isExhausted(deck);
+  const cardIndex =
+    deck.position < deck.proposals.length ? deck.position + 1 : deck.proposals.length;
+  const handKicker = focused
+    ? `${cardIndex} of ${deck.proposals.length} · ${
+        deck.encoreId === focused.id ? 'from your kitchen' : focused.cuisine.toLowerCase()
+      }`
+    : `${cardIndex} of ${deck.proposals.length}`;
 
   return (
     <ScreenShell
@@ -384,7 +391,7 @@ export function DeckScreen() {
     >
       <View style={styles.masthead}>
         <Mono size={10} bold color={palette.accentDeep}>
-          your hand · {deck.position < deck.proposals.length ? deck.position + 1 : deck.proposals.length}/{deck.proposals.length}
+          {handKicker}
         </Mono>
         <IconPill onPress={handleClose} accessibilityLabel="Close">
           <X size={16} color={palette.ink} strokeWidth={2.2} />
@@ -582,10 +589,14 @@ export function DeckCard({
                   />
                 </View>
                 <View style={[styles.cardBody, horizontal ? styles.splitBody : null]}>
-                  <Mono size={10} bold color={isEncore ? palette.accent : palette.accentDeep}>
-                    {isEncore ? 'from your kitchen' : recipe.cuisine.toLowerCase()}
-                  </Mono>
-                  <View style={{ height: 4 }} />
+                  {isEncore ? (
+                    <>
+                      <Mono size={10} bold color={palette.accent}>
+                        from your kitchen
+                      </Mono>
+                      <View style={{ height: 4 }} />
+                    </>
+                  ) : null}
                   <DisplayText
                     size={26}
                     color={palette.ink}
@@ -616,7 +627,7 @@ export function DeckCard({
                       {DOT_LEADER}
                     </Text>
                     <Mono size={10} color={palette.textSecondary}>
-                      {proteinG ? `${proteinG}g pro` : recipe.cuisine.toLowerCase()}
+                      {proteinG ? `${proteinG}g protein` : recipe.cuisine.toLowerCase()}
                     </Mono>
                   </View>
                 </View>

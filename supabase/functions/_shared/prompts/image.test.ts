@@ -1,13 +1,13 @@
 import { assert } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { buildImagePrompt } from "./image.ts";
 
-Deno.test("image prompt carries the v5 composition + style directives", () => {
+Deno.test("image prompt carries the editorial gouache composition + clean cream ground directives", () => {
   const p = buildImagePrompt({ title: "Miso-Butter Salmon" });
   assert(p.includes("Miso-Butter Salmon"));
-  assert(/shallow cream stoneware bowl/i.test(p));
-  assert(/cut off by at least one edge/i.test(p));
-  assert(/jewel-toned/i.test(p));
-  assert(/match the artist's hand of the reference image/i.test(p));
+  assert(/editorial gouache illustration/i.test(p));
+  assert(/handmade matte stoneware vessel/i.test(p));
+  assert(/#FBF7EE/i.test(p));
+  assert(/no corner color washes/i.test(p));
 });
 
 Deno.test("image prompt names the actual ingredients and pins their form", () => {

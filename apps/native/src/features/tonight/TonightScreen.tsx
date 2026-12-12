@@ -340,6 +340,16 @@ function HeroPopulated({
               style={styles.heroUnderline}
             />
           </View>
+          {pick.hook ? (
+            <ItalicText
+              size={15}
+              color={palette.textSecondary}
+              numberOfLines={2}
+              style={styles.heroHook}
+            >
+              {pick.hook}
+            </ItalicText>
+          ) : null}
         </View>
         {/* Keyed on the pick's id so a swap remounts the art with a fade-in
             instead of a hard cut. */}
@@ -763,6 +773,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: -4,
     bottom: -8,
+  },
+  heroHook: {
+    marginTop: 14,
+    lineHeight: 20,
   },
   heroArtRow: {
     flexDirection: 'row',

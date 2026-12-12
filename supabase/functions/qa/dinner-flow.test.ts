@@ -42,7 +42,10 @@ async function flow(options: FlowOptions, verify: (s: {
       const body = await req.json();
       if (Array.isArray(body.modalities) && body.modalities.includes("image")) {
         imageCalls++;
-        const prompt = body.messages[0].content.find((part: { type: string }) => part.type === "text").text;
+        const content = body.messages[0].content;
+        const prompt = typeof content === "string"
+          ? content
+          : content.find((part: { type: string }) => part.type === "text").text;
         imagePrompts.push(prompt);
         for (const component of p.dishContract.components) {
           assert(prompt.includes(component.form)); assert(prompt.includes(component.appearance));

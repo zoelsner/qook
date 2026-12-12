@@ -104,10 +104,10 @@ Deno.test("chat surfaces status after exhausted retries", async () => {
   }
 });
 
-Deno.test("MODELS uses Luna 6 without activating another fallback or image model", () => {
+Deno.test("MODELS defaults to Luna 6 text, Sonnet 5 polish, and Nano Banana 3 image", () => {
   assertEquals(MODELS.textDraft(), "openai/gpt-6-luna");
   assertEquals(MODELS.textPolish(), "anthropic/claude-sonnet-5");
-  assertEquals(MODELS.image(), "google/gemini-3.1-flash-image");
+  assertEquals(MODELS.image(), "google/gemini-nano-banana-3");
 });
 
 Deno.test("shared request caches only the reusable prefix with a stable stage key", () => {
