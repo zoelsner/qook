@@ -200,7 +200,7 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
   const resumeStep = savedStep > 0 ? savedStep + 1 : null;
   const startCooking = () => {
     press();
-    router.push({ pathname: '/(modals)/cook/[id]', params: { id: effectiveRecipeId } });
+    router.push({ pathname: '/cook/[id]', params: { id: effectiveRecipeId } });
   };
   const showCookDock =
     recipe != null &&

@@ -45,9 +45,40 @@ describe('cookSession step index', () => {
     expect(s().byRecipe.new).toBeUndefined();
   });
 
-  test('account cleanup (initial state) drops saved steps', () => {
+  test('account cleanup (initial state) drops saved steps and timers', () => {
     useCookSession.getState().setStepIndex('r', 2);
+    useCookSession.getState().setStepTimer('r', 0, {
+      status: 'running',
+      durationMs: 120_000,
+      remainingMs: 90_000,
+      endTimeMs: 1_000_000,
+    });
     useCookSession.setState(useCookSession.getInitialState());
     expect(useCookSession.getState().stepIndexByRecipe).toEqual({});
+    expect(useCookSession.getState().timersByRecipe).toEqual({});
+  });
+
+  test('timers survive remap, tick on wall clock, and clear with checks on finish while keeping servings', () => {
+    const s = () => useCookSession.getState();
+    s().setServings('old', 4);
+    s().toggleChecked('old', 'row');
+    s().setStepIndex('old', 2);
+    s().setStepTimer('old', 0, {
+      status: 'running',
+      durationMs: 120_000,
+      remainingMs: 120_000,
+      endTimeMs: 10_000,
+    });
+    s().remapRecipe('old', 'new');
+    expect(s().timersByRecipe.new?.[0]?.status).toBe('running');
+    s().tickRecipeTimers('new', 12_000);
+    expect(s().timersByRecipe.new?.[0]?.status).toBe('done');
+
+    s().clearCookingProgress('new');
+    expect(s().stepIndexByRecipe.new).toBeUndefined();
+    expect(s().timersByRecipe.new).toBeUndefined();
+    expect(s().byRecipe.new?.checked).toEqual({});
+    expect(s().byRecipe.new?.servings).toBe(4);
+    s().resetRecipe('new');
   });
 });

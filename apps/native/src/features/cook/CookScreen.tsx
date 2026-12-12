@@ -50,11 +50,11 @@ import {
   pauseTimer,
   resetTimer,
   startTimer,
-  tickTimer,
   type CookTimer,
 } from './cookTimer';
 
 const EMPTY_CHECKED: Record<string, boolean> = {};
+const EMPTY_TIMERS: Record<number, CookTimer> = {};
 const TIMER_TICK_MS = 250;
 /** Below this content width the ingredients toggle shows only its count. */
 const SHORT_TOGGLE_WIDTH = 400;
@@ -87,7 +87,10 @@ export function CookScreen({ recipeId }: { recipeId: string }) {
   const toggleChecked = useCookSession((s) => s.toggleChecked);
   const savedIndex = useCookSession((s) => s.stepIndexByRecipe[recipeId] ?? 0);
   const setStepIndex = useCookSession((s) => s.setStepIndex);
-  const clearStepIndex = useCookSession((s) => s.clearStepIndex);
+  const clearCookingProgress = useCookSession((s) => s.clearCookingProgress);
+  const timers = useCookSession((s) => s.timersByRecipe[recipeId] ?? EMPTY_TIMERS);
+  const setStepTimer = useCookSession((s) => s.setStepTimer);
+  const tickRecipeTimers = useCookSession((s) => s.tickRecipeTimers);
   const servings =
     selectedDayServings(todayPlan, recipeId) ?? cookState?.servings ?? recipe?.servings ?? 2;
   const checkedIds = cookState?.checked ?? EMPTY_CHECKED;
@@ -101,27 +104,17 @@ export function CookScreen({ recipeId }: { recipeId: string }) {
   const [finished, setFinished] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // Step timers, keyed by step index so Back / Next never resets a running one.
-  const [timers, setTimers] = useState<Record<number, CookTimer>>({});
+  // Tick persisted running timers immediately on mount/reopen and every 250 ms
+  // while active so closing Cooking Mode never drops a running or paused timer.
   const anyRunning = Object.values(timers).some((t) => t.status === 'running');
   useEffect(() => {
     if (!anyRunning) return;
+    tickRecipeTimers(recipeId, Date.now());
     const id = setInterval(() => {
-      const now = Date.now();
-      setTimers((prev) => {
-        let next = prev;
-        for (const [key, t] of Object.entries(prev)) {
-          const ticked = tickTimer(t, now);
-          if (ticked !== t) {
-            if (next === prev) next = { ...prev };
-            next[Number(key)] = ticked;
-          }
-        }
-        return next;
-      });
+      tickRecipeTimers(recipeId, Date.now());
     }, TIMER_TICK_MS);
     return () => clearInterval(id);
-  }, [anyRunning]);
+  }, [anyRunning, recipeId, tickRecipeTimers]);
   // One success haptic per finished timer.
   const announced = useRef(new Set<number>());
   useEffect(() => {
@@ -137,11 +130,30 @@ export function CookScreen({ recipeId }: { recipeId: string }) {
 
   const updateTimer = (s: CookStep, fn: (t: CookTimer, now: number) => CookTimer) => {
     tap();
-    setTimers((prev) => ({
-      ...prev,
-      [s.index]: fn(prev[s.index] ?? idleTimer(s.durationMin ?? 0), Date.now()),
-    }));
+    const cur = useCookSession.getState().timersByRecipe[recipeId]?.[s.index] ?? idleTimer(s.durationMin ?? 0);
+    setStepTimer(recipeId, s.index, fn(cur, Date.now()));
   };
+
+  // Surface running or finished timers from other steps so an off-step timer
+  // expiring never goes unnoticed.
+  const offStepTimer = useMemo(() => {
+    const active = Object.entries(timers)
+      .map(([k, t]) => ({ stepIdx: Number(k), timer: t }))
+      .filter(
+        ({ stepIdx, timer }) =>
+          stepIdx !== index &&
+          stepIdx >= 0 &&
+          stepIdx < steps.length &&
+          (timer.status === 'done' || timer.status === 'running'),
+      );
+    if (active.length === 0) return null;
+    active.sort((a, b) => {
+      if (a.timer.status === 'done' && b.timer.status !== 'done') return -1;
+      if (b.timer.status === 'done' && a.timer.status !== 'done') return 1;
+      return a.timer.remainingMs - b.timer.remainingMs;
+    });
+    return active[0];
+  }, [timers, index, steps.length]);
 
   const close = () => {
     tap();
@@ -154,7 +166,7 @@ export function CookScreen({ recipeId }: { recipeId: string }) {
   const finish = () => {
     void success();
     markCooked(todayISO(), recipeId);
-    clearStepIndex(recipeId);
+    clearCookingProgress(recipeId);
     setFinished(true);
   };
   const toggleIngredient = (rowId: string) => {
@@ -184,7 +196,7 @@ export function CookScreen({ recipeId }: { recipeId: string }) {
         }}
         onDone={() => {
           press();
-          router.dismissTo('/(tabs)/tonight');
+          router.dismissAll();
         }}
       />
     );
@@ -258,6 +270,47 @@ export function CookScreen({ recipeId }: { recipeId: string }) {
               : null
           }
         />
+        {offStepTimer ? (
+          <Pressable
+            onPress={() => goTo(offStepTimer.stepIdx)}
+            accessibilityRole="button"
+            accessibilityLabel={
+              offStepTimer.timer.status === 'done'
+                ? `Step ${offStepTimer.stepIdx + 1} timer done. Tap to view.`
+                : `Step ${offStepTimer.stepIdx + 1} timer: ${formatTimerSeconds(offStepTimer.timer.remainingMs / 1000)} remaining. Tap to view.`
+            }
+            style={({ pressed }) => [
+              styles.offStepBanner,
+              pad,
+              offStepTimer.timer.status === 'done' ? styles.offStepBannerDone : null,
+              pressed ? { opacity: 0.85 } : null,
+            ]}
+          >
+            <View style={styles.offStepBannerLeft}>
+              <Clock
+                size={14}
+                color={offStepTimer.timer.status === 'done' ? palette.surface : palette.primary}
+                strokeWidth={2.2}
+              />
+              <BodyText
+                size={13}
+                weight="semi"
+                color={offStepTimer.timer.status === 'done' ? palette.surface : palette.ink}
+              >
+                {offStepTimer.timer.status === 'done'
+                  ? `Step ${offStepTimer.stepIdx + 1} timer done`
+                  : `Step ${offStepTimer.stepIdx + 1} · ${formatTimerSeconds(offStepTimer.timer.remainingMs / 1000)} left`}
+              </BodyText>
+            </View>
+            <Mono
+              size={10}
+              bold
+              color={offStepTimer.timer.status === 'done' ? palette.surface : palette.accentDeep}
+            >
+              VIEW
+            </Mono>
+          </Pressable>
+        ) : null}
         {layout.split ? (
           <View style={[styles.spread, { paddingLeft: layout.leftStart }]}>
             <View style={{ width: layout.leftPage }}>
@@ -465,11 +518,11 @@ function StepView({
                 <BodyText
                   size={14}
                   weight="semi"
-                  color={checked ? palette.textTertiary : palette.ink}
+                  color={checked ? palette.textSecondary : palette.ink}
                   style={[styles.chipText, checked ? styles.struck : null]}
                 >
                   {ing.scaledQuantity ? (
-                    <BodyText size={14} weight="medium" color={checked ? palette.textTertiary : palette.textSecondary}>
+                    <BodyText size={14} weight="medium" color={palette.textSecondary}>
                       {ing.scaledQuantity}{' '}
                     </BodyText>
                   ) : null}
@@ -827,9 +880,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   step: {
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.lg,
-    gap: spacing.md + 4,
+    paddingTop: spacing.md + 4,
+    paddingBottom: spacing.md + 4,
+    gap: spacing.md,
+  },
+  offStepBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    backgroundColor: palette.well,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: palette.statRuleColor,
+  },
+  offStepBannerDone: {
+    backgroundColor: palette.accent,
+    borderBottomColor: palette.accent,
+  },
+  offStepBannerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   lead: {
     letterSpacing: -0.3,

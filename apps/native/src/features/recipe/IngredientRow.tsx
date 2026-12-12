@@ -47,7 +47,7 @@ export function IngredientRow({
             <BodyText
               size={16}
               weight="semi"
-              color={checked ? palette.textTertiary : palette.ink}
+              color={checked ? palette.textSecondary : palette.ink}
               style={[styles.name, checked ? styles.struck : null]}
             >
               {name}
@@ -56,7 +56,7 @@ export function IngredientRow({
               <BodyText
                 size={13}
                 weight="medium"
-                color={checked ? palette.textTertiary : palette.textSecondary}
+                color={palette.textSecondary}
                 style={[styles.qty, checked ? styles.struck : null]}
               >
                 {quantity}
@@ -66,7 +66,7 @@ export function IngredientRow({
           {note ? (
             <BodyText
               size={13}
-              color={checked ? palette.textTertiary : palette.textSecondary}
+              color={palette.textSecondary}
               style={styles.note}
             >
               {note}
