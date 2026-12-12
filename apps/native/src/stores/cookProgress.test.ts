@@ -3,7 +3,8 @@ import { describe, expect, mock, test } from 'bun:test';
 import { todayISO } from '../features/week/weekDates';
 import { mockRecipes } from '../services/fixtures/recipes';
 
-const disk = new Map<string, string>();
+const globalWithDisk = globalThis as typeof globalThis & { __qookTestDisk?: Map<string, string> };
+const disk = (globalWithDisk.__qookTestDisk ??= new Map<string, string>());
 mock.module('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: async (k: string) => disk.get(k) ?? null,

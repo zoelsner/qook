@@ -5,7 +5,10 @@ import { todayISO, addDaysISO } from '../features/week/weekDates';
 import { mockRecipes } from '../services/fixtures/recipes';
 
 // Real weekPlan store + real subscription; only AsyncStorage is in-memory.
-const disk = new Map<string, string>();
+// Share one backing Map across test files so file execution order on Linux CI
+// never leaves a cached Zustand persist middleware pointing at a different mock.
+const globalWithDisk = globalThis as typeof globalThis & { __qookTestDisk?: Map<string, string> };
+const disk = (globalWithDisk.__qookTestDisk ??= new Map<string, string>());
 mock.module('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: async (k: string) => disk.get(k) ?? null,
@@ -24,23 +27,24 @@ const keysOf = (recipes: typeof mockRecipes, date = today) =>
   ).map((i) => i.key);
 const keyA = keysOf([recipeA])[0];
 
-// Persisted cold-start state, written before the store module is first imported.
-disk.set(
-  'qook.weekPlan.v1',
-  JSON.stringify({
-    state: {
-      plan: { [today]: { recipes: [recipeA], pickIndex: 0 } },
-      savedRecipeIds: [],
-      shopStaging: [],
-      shopChecked: { [keyA]: true },
-    },
-    version: 3,
-  }),
-);
-
 let useWeekPlan: typeof import('./weekPlan').useWeekPlan;
 beforeAll(async () => {
+  // Seed persisted cold-start state inside beforeAll so earlier test files
+  // running clearAll() cannot overwrite our fixture before rehydration.
+  disk.set(
+    'qook.weekPlan.v1',
+    JSON.stringify({
+      state: {
+        plan: { [today]: { recipes: [recipeA], pickIndex: 0 } },
+        savedRecipeIds: [],
+        shopStaging: [],
+        shopChecked: { [keyA]: true },
+      },
+      version: 3,
+    }),
+  );
   ({ useWeekPlan } = await import('./weekPlan'));
+  await useWeekPlan.persist.rehydrate();
   for (let i = 0; i < 50 && !useWeekPlan.getState().hasHydrated; i++) await new Promise((r) => setTimeout(r, 5));
 });
 
