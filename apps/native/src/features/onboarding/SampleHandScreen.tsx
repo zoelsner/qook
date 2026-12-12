@@ -13,6 +13,7 @@ import { IconPill } from '../../components/painted';
 import { palette, spacing } from '../../design';
 import { useHaptics } from '../../hooks/useHaptics';
 import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
+import { MAX_WIDTH } from '../../design/layoutMetrics';
 import { deckCardLayout } from '../../design/screenLayouts';
 import { DeckCard } from '../eat/DeckScreen';
 import { SAMPLE_HAND } from './sampleHand';
@@ -60,20 +61,27 @@ export function SampleHandScreen() {
     );
   }
 
+  const headerCapStyle =
+    cardLayout.maxWidth != null
+      ? { maxWidth: cardLayout.maxWidth, width: '100%' as const, alignSelf: 'center' as const }
+      : null;
+
   return (
     <ScreenShell horizontalPadding={20}>
-      <View style={styles.masthead}>
-        <Mono size={10} bold color={palette.accentDeep}>
-          sample hand · {Math.min(position + 1, SAMPLE_HAND.length)}/{SAMPLE_HAND.length}
-        </Mono>
-        <IconPill onPress={goSignIn} accessibilityLabel="Close sample">
-          <X size={16} color={palette.ink} strokeWidth={2.2} />
-        </IconPill>
+      <View style={headerCapStyle}>
+        <View style={styles.masthead}>
+          <Mono size={10} bold color={palette.accentDeep}>
+            sample hand · {Math.min(position + 1, SAMPLE_HAND.length)}/{SAMPLE_HAND.length}
+          </Mono>
+          <IconPill onPress={goSignIn} accessibilityLabel="Close sample">
+            <X size={16} color={palette.ink} strokeWidth={2.2} />
+          </IconPill>
+        </View>
+        <View style={{ height: spacing.xs }} />
+        <BodyText size={14} color={palette.textSecondary} weight="medium">
+          A taste of how it works — nothing here carries over after sign-in. Open any dish to see its full recipe and shopping list.
+        </BodyText>
       </View>
-      <View style={{ height: spacing.xs }} />
-      <BodyText size={14} color={palette.textSecondary} weight="medium">
-        A taste of how it works — nothing here carries over after sign-in. Open any dish to see its full recipe and shopping list.
-      </BodyText>
       <View style={{ height: spacing.md }} />
 
       {recipe ? (
@@ -156,7 +164,7 @@ export function SampleHandScreen() {
                     title={dish.title}
                   />
                   <View style={styles.savedRowBody}>
-                    <BodyText size={15} weight="semi" color={palette.ink} numberOfLines={1}>
+                    <BodyText size={15} weight="semi" color={palette.ink} numberOfLines={2}>
                       {dish.title}
                     </BodyText>
                     <Mono size={10} color={palette.textSecondary}>
@@ -196,7 +204,7 @@ function SampleRecipePreview({
   const flatSteps = recipe.steps.flatMap((section) => section.steps ?? []);
 
   return (
-    <ScreenShell horizontalPadding={24}>
+    <ScreenShell horizontalPadding={24} maxWidth="prose">
       <View style={styles.masthead}>
         <IconPill onPress={onBack} accessibilityLabel="Back to sample hand">
           <ArrowLeft size={16} color={palette.ink} strokeWidth={2.2} />
@@ -311,6 +319,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   emptyWell: {
+    width: '100%',
+    maxWidth: MAX_WIDTH.prose,
+    alignSelf: 'center',
     borderRadius: 18,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.xl,

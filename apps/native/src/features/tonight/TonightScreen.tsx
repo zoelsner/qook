@@ -100,6 +100,11 @@ export function TonightScreen() {
     return <ScreenShell tabScreen horizontalPadding={24} />;
   }
 
+  // Balance the two pages in Duo open landscape: when swaps or upcoming meals
+  // already occupy the right page, move cooking history under the hero on the
+  // left so the right page doesn't outrun the left by hundreds of points.
+  const recentOnLeft = layout.split && (morePicks.length > 0 || anyUpcoming);
+
   const hero = (
     <>
       <TonightHeader
@@ -120,6 +125,10 @@ export function TonightScreen() {
       ) : (
         <HeroEmpty onFind={onFindDinner} />
       )}
+
+      {recentOnLeft ? (
+        <RecentCooks days={recent} plan={plan} onOpenRecipe={onOpenRecipe} />
+      ) : null}
     </>
   );
 
@@ -145,12 +154,14 @@ export function TonightScreen() {
         flush={layout.split && morePicks.length === 0}
       />
 
-      <RecentCooks
-        days={recent}
-        plan={plan}
-        onOpenRecipe={onOpenRecipe}
-        flush={layout.split && morePicks.length === 0 && !anyUpcoming}
-      />
+      {recentOnLeft ? null : (
+        <RecentCooks
+          days={recent}
+          plan={plan}
+          onOpenRecipe={onOpenRecipe}
+          flush={layout.split && morePicks.length === 0 && !anyUpcoming}
+        />
+      )}
     </>
   );
 
@@ -342,12 +353,8 @@ function HeroPopulated({
             ? 'Writing your full ingredients and steps now \u2014 tap to check in.'
             : null;
   const isErrorState = readiness === 'retry' || readiness === 'fresh-idea';
-  const ctaTone = isErrorState
-    ? 'rust'
-    : readiness === 'finishing'
-      ? 'ghost'
-      : 'forest';
-  const ctaIconColor = ctaTone === 'ghost' ? palette.primary : palette.surface;
+  const ctaTone = isErrorState ? 'rust' : 'forest';
+  const ctaIconColor = palette.surface;
   return (
     <View>
       {/* The dish itself is tappable — title or plate opens the recipe. */}
@@ -355,9 +362,13 @@ function HeroPopulated({
         onPress={onOpen}
         accessibilityRole="button"
         accessibilityLabel={`Open ${pick.title}`}
-        style={({ pressed }) => [styles.heroArtRow, pressed ? { opacity: 0.88 } : null]}
+        style={({ pressed }) => [
+          styles.heroArtRow,
+          layout.split ? styles.heroArtRowSplit : null,
+          pressed ? { opacity: 0.88 } : null,
+        ]}
       >
-        <View style={styles.heroTitleCol}>
+        <View style={[styles.heroTitleCol, layout.split ? styles.heroTitleColSplit : null]}>
           <Mono
             size={10}
             bold
@@ -549,8 +560,18 @@ function MorePickRow({
           title={recipe.title}
         />
       </Pressable>
-      <View style={styles.menuRowLeader}>
-        <MenuRow label={recipe.title} value={`${recipe.timeMinutes} min`} />
+      <View style={styles.menuRowCopy}>
+        <BodyText
+          size={15}
+          weight="semi"
+          color={palette.ink}
+          numberOfLines={2}
+        >
+          {recipe.title}
+        </BodyText>
+        <Mono size={10} color={palette.textSecondary} numberOfLines={1}>
+          {recipe.timeMinutes} min · {recipe.cuisine}
+        </Mono>
       </View>
     </Pressable>
   );
@@ -911,7 +932,7 @@ function RecentRow({
           size={14}
           weight="semi"
           color={palette.ink}
-          numberOfLines={1}
+          numberOfLines={2}
         >
           {pick.title}
         </BodyText>
@@ -994,6 +1015,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     alignItems: 'center',
   },
+  heroArtRowSplit: {
+    alignItems: 'flex-start',
+  },
   heroProtein: {
     position: 'absolute',
     left: -6,
@@ -1003,6 +1027,9 @@ const styles = StyleSheet.create({
   heroTitleCol: {
     flex: 1,
     justifyContent: 'center',
+  },
+  heroTitleColSplit: {
+    justifyContent: 'flex-start',
   },
   heroAside: {
     textAlign: 'left',
@@ -1026,8 +1053,9 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingVertical: 6,
   },
-  menuRowLeader: {
+  menuRowCopy: {
     flex: 1,
+    gap: 3,
   },
   upcomingCard: {
     width: 132,
