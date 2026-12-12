@@ -152,6 +152,50 @@ export function recipeDetailLayout(m: LayoutMetrics, isProposal: boolean): Recip
   };
 }
 
+export interface CookModeLayout {
+  /**
+   * Countertop spread (any landscape spread surface): ingredients on the left
+   * page, the active step on the right, meeting at the fold.
+   */
+  split: boolean;
+  /** Spread page geometry in surface coordinates (0 when not split). */
+  leftStart: number;
+  leftPage: number;
+  rightPage: number;
+  spineGap: number;
+  /** Width of the step column (right page when split, centered prose column otherwise). */
+  stepColumnWidth: number;
+  /** Ingredients live behind a top-bar toggle when there is no left page. */
+  ingredientToggle: boolean;
+  leadSize: number;
+  restSize: number;
+  plateSize: number;
+}
+
+export function cookModeLayout(m: LayoutMetrics): CookModeLayout {
+  const panes = m.paneWidths;
+  const split = panes != null;
+  // Short landscape (closed Duo rotated, phone landscape) steps the type
+  // down so the step, chips and timer clear the pinned Back / Next bar.
+  const short = m.isVeryShort;
+  return {
+    split,
+    leftStart: split ? panes.leftStart : 0,
+    leftPage: split ? panes.left : 0,
+    rightPage: split ? panes.right : 0,
+    spineGap: split ? panes.gap : 0,
+    stepColumnWidth: split
+      ? panes.right
+      : m.formFactor === 'expandedPortrait'
+        ? cappedWidth(m.innerWidth, 'prose')
+        : m.innerWidth,
+    ingredientToggle: !split,
+    leadSize: short ? 22 : split ? 24 : m.formFactor === 'expandedPortrait' ? 28 : 26,
+    restSize: short ? 18 : split ? 20 : m.formFactor === 'expandedPortrait' ? 24 : 21,
+    plateSize: split && panes.left < 360 ? 100 : 112,
+  };
+}
+
 /** Vertical chrome around the landscape split card: masthead, tray, hints, action row. */
 export const DECK_CHROME_HEIGHT = 260;
 

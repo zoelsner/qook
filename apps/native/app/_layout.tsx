@@ -53,6 +53,7 @@ export default function RootLayout() {
             <Stack.Screen name="(auth)" />
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="(modals)" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="cook/[id]" options={{ presentation: 'fullScreenModal' }} />
             <Stack.Screen name="(eat)" options={{ presentation: 'modal' }} />
           </Stack>
           <StatusBar style="dark" />

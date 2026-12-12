@@ -44,6 +44,8 @@ interface WeekPlanState {
   setDayServings: (date: ISODate, servings: number) => void;
   swapPick: (date: ISODate) => void;
   commitSelection: (date: ISODate) => void;
+  /** Cooking Mode finished: stamps cookedAt only while `recipeId` is still the day's pick. */
+  markCooked: (date: ISODate, recipeId: string) => void;
   appendRecipeAndSelect: (date: ISODate, recipe: Recipe, servings?: number) => void;
   stageRecipeForShop: (recipe: Recipe, servings?: number) => void;
   reconcileRecipe: (oldId: string, recipe: Recipe) => void;
@@ -132,6 +134,15 @@ export const useWeekPlan = create<WeekPlanState>()(
             },
           },
         })),
+
+      markCooked: (date, recipeId) =>
+        set((state) => {
+          const day = state.plan[date];
+          if (day?.recipes?.[day.pickIndex ?? 0]?.id !== recipeId) return state;
+          // A cooked dinner counts as chosen, so it always reaches YOU'VE COOKED.
+          const now = new Date().toISOString();
+          return { plan: { ...state.plan, [date]: { ...day, selectedAt: day.selectedAt ?? now, cookedAt: now } } };
+        }),
 
       appendRecipeAndSelect: (date, recipe, servings) => {
         const existing = get().plan[date];

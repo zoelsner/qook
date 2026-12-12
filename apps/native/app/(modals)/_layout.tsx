@@ -6,7 +6,6 @@ export default function ModalLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
-        presentation: 'modal',
         contentStyle: { backgroundColor: palette.background },
       }}
     />

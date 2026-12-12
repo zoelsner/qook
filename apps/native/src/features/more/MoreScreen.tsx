@@ -32,6 +32,17 @@ interface MoreRow {
   disabled?: boolean;
 }
 
+type OtaStatus = 'idle' | 'checking' | 'downloading' | 'ready' | 'current' | 'error';
+
+const OTA_SUBTITLE: Record<OtaStatus, string> = {
+  idle: 'Check for the latest polish',
+  checking: 'Checking…',
+  downloading: 'Downloading update…',
+  ready: 'Update ready — tap to restart',
+  current: 'Up to date',
+  error: 'Couldn’t check right now — tap to try again',
+};
+
 interface MoreGroup {
   title: string;
   rows: MoreRow[];
@@ -98,6 +109,37 @@ export function MoreScreen() {
         },
       },
     ]);
+  };
+
+  // One-tap OTA: check → download → offer a restart. Dev clients and
+  // simulator builds have updates disabled, so the row just says where it works.
+  const [ota, setOta] = useState<OtaStatus>('idle');
+  const promptRestart = () => {
+    Alert.alert('Update ready', 'Restart Qook now to apply the latest update.', [
+      { text: 'Later', style: 'cancel' },
+      { text: 'Restart', onPress: () => { void Updates.reloadAsync().catch(() => setOta('error')); } },
+    ]);
+  };
+  const checkForUpdate = async () => {
+    if (!Updates.isEnabled || ota === 'checking' || ota === 'downloading') return;
+    if (ota === 'ready') {
+      promptRestart();
+      return;
+    }
+    setOta('checking');
+    try {
+      const result = await Updates.checkForUpdateAsync();
+      if (!result.isAvailable) {
+        setOta('current');
+        return;
+      }
+      setOta('downloading');
+      await Updates.fetchUpdateAsync();
+      setOta('ready');
+      promptRestart();
+    } catch {
+      setOta('error');
+    }
   };
 
   const openLink = (url: string) => {
@@ -439,6 +481,16 @@ export function MoreScreen() {
           subtitle: 'Get help or tell us what to fix',
           kicker: 'talk',
           onPress: () => openLink('https://zachoelsner.com/qook/support'),
+        },
+        {
+          label: 'Check for update',
+          subtitle: Updates.isEnabled ? OTA_SUBTITLE[ota] : 'Available in TestFlight builds',
+          kicker: 'ota',
+          disabled: !Updates.isEnabled,
+          onPress: () => {
+            tap();
+            void checkForUpdate();
+          },
         },
       ],
     },

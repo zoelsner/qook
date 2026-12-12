@@ -18,11 +18,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import type {
-  IngredientGroup,
-  Ingredient,
-  Recipe,
-} from '@qook/shared';
+import type { Recipe } from '@qook/shared';
 
 import { FoodHeroImage } from '../../components/FoodHeroImage';
 import { Vignette } from '../../components/Vignette';
@@ -37,13 +33,14 @@ import { PolishedButton } from '../../components/PolishedButton';
 import { BrushstrokeUnderline } from '../../components/BrushstrokeUnderline';
 import { MenuRow } from '../../components/MenuRow';
 import { ProteinChip } from '../../components/ProteinChip';
-import { SquareCheckbox } from '../../components/SquareCheckbox';
+import { IngredientRow } from './IngredientRow';
+import { rowKeyFor } from './ingredientRowKey';
 import {
   PaintedDivider,
   IconPill,
   IconCookingSteam,
 } from '../../components/painted';
-import { X, Bookmark, Share, Minus, Plus, ChevronDown, ChevronRight, ArrowDown } from 'lucide-react-native';
+import { X, Bookmark, Share, Minus, Plus, ChevronDown, ChevronRight, ArrowRight } from 'lucide-react-native';
 import { fontFamily, palette, spacing, typeScale } from '../../design';
 import { ENERGY_TIER_SUBTITLE } from '../../types/energy';
 import { api } from '../../services/api';
@@ -149,6 +146,7 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
   const toggleChecked = useCookSession((s) => s.toggleChecked);
   const setServings = useCookSession((s) => s.setServings);
   const checkedIds = cookState?.checked ?? EMPTY_CHECKED;
+  const savedStep = useCookSession((s) => s.stepIndexByRecipe[effectiveRecipeId] ?? 0);
 
   const appendRecipeAndSelect = useWeekPlan((s) => s.appendRecipeAndSelect);
   const stageRecipeForShop = useWeekPlan((s) => s.stageRecipeForShop);
@@ -193,21 +191,21 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
     ? recipeDetailLayout(metrics, recipe.contentStatus === 'proposal')
     : null;
 
-  // Already tonight's pick: the dock stops restating status. Single-column
-  // postures get a live "Jump to Step 1"; the cookbook spread already shows
-  // Step 1 on the right page, so its dock goes away entirely.
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [methodY, setMethodY] = useState<number | null>(null);
-  const jumpToMethod = () => {
-    if (methodY == null) return;
-    tap();
-    scrollRef.current?.scrollTo({ y: methodY, animated: true });
-  };
+  // Already tonight's pick: the dock becomes the way into Cooking Mode
+  // ("Resume cooking · Step N" once a cook is under way). The cookbook spread
+  // keeps its bottom clear and puts a compact Start pill in the top bar.
   const hasSteps = (recipe?.steps.length ?? 0) > 0;
+  const canStartCooking =
+    isTodaysPick && recipe != null && recipe.contentStatus !== 'proposal' && hasSteps;
+  const resumeStep = savedStep > 0 ? savedStep + 1 : null;
+  const startCooking = () => {
+    press();
+    router.push({ pathname: '/cook/[id]', params: { id: effectiveRecipeId } });
+  };
   const showCookDock =
     recipe != null &&
     recipe.contentStatus !== 'proposal' &&
-    (!isTodaysPick || (!detailLayout?.split && hasSteps));
+    (!isTodaysPick || (canStartCooking && !detailLayout?.split));
 
   return (
     <SafeAreaView
@@ -229,7 +227,7 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
               <X size={16} color={palette.ink} strokeWidth={2.2} />
             </HeroPill>
             {isTodaysPick ? (
-              <View style={styles.tonightBadgeWrap} pointerEvents="none">
+              <View style={styles.tonightBadgeWrap} pointerEvents="box-none">
                 <View
                   style={styles.tonightBadge}
                   accessible
@@ -240,6 +238,23 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
                     TONIGHT
                   </Mono>
                 </View>
+                {canStartCooking && detailLayout?.split ? (
+                  <Pressable
+                    onPress={startCooking}
+                    accessibilityRole="button"
+                    accessibilityLabel={resumeStep ? `Resume cooking at step ${resumeStep}` : 'Start cooking'}
+                    hitSlop={6}
+                    style={({ pressed }) => [
+                      styles.startPill,
+                      pressed ? styles.startPillPressed : null,
+                    ]}
+                  >
+                    <BodyText size={14} weight="semi" color={palette.surface}>
+                      {resumeStep ? `Resume · Step ${resumeStep}` : 'Start cooking'}
+                    </BodyText>
+                    <ArrowRight size={14} color={palette.surface} strokeWidth={2.4} />
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
             <View style={styles.heroNavRight}>
@@ -264,7 +279,6 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
           </View>
         </View>
         <ScrollView
-          ref={scrollRef}
           style={styles.recipeScroll}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
@@ -310,7 +324,6 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
               }}
               onAddAll={onAddAllToList}
               layout={detailLayout!}
-              onMethodLayout={setMethodY}
             />
           )}
         </ScrollView>
@@ -320,8 +333,13 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
           <CookDock
             centered={metrics.formFactor !== 'compact' || Boolean(detailLayout?.split)}
             bottomInset={insets.bottom}
-            mode={isTodaysPick ? 'jump' : 'cook'}
-            onPress={isTodaysPick ? jumpToMethod : onCookTonight}
+            mode={isTodaysPick ? 'start' : 'cook'}
+            label={
+              isTodaysPick
+                ? resumeStep ? `Resume cooking · Step ${resumeStep}` : 'Start cooking'
+                : 'Cook tonight'
+            }
+            onPress={isTodaysPick ? startCooking : onCookTonight}
           />
         ) : null}
       </View>
@@ -338,7 +356,6 @@ function RecipeBody({
   onToggleIngredient,
   onAddAll,
   layout,
-  onMethodLayout,
 }: {
   completionPanel?: React.ReactNode;
   recipe: Recipe;
@@ -348,7 +365,6 @@ function RecipeBody({
   onToggleIngredient: (id: string) => void;
   onAddAll: () => void;
   layout: RecipeDetailLayout;
-  onMethodLayout?: (y: number) => void;
 }) {
   const [timelineOpen, setTimelineOpen] = useState(false);
   const ingredientCount = recipe.contentStatus === 'proposal' ? recipe.proposalIngredients?.length ?? 0 : recipe.ingredients.reduce(
@@ -431,10 +447,15 @@ function RecipeBody({
     <>
       {recipe.contentStatus !== 'proposal' ? (
       <View style={[styles.section, layout.compactSectionGap ? styles.compactGap : null]}>
-        <View style={styles.sectionHeaderRow}>
-          <Mono size={10} bold color={palette.accentDeep}>
-            ingredients
-          </Mono>
+        <View style={[styles.sectionHeaderRow, styles.ingredientsHeaderRow]}>
+          <View style={styles.ingredientsHeading}>
+            <Mono size={10} bold color={palette.accentDeep}>
+              ingredients
+            </Mono>
+            <BodyText size={11} color={palette.textSecondary}>
+              Tap items as you prep
+            </BodyText>
+          </View>
           <Pressable
             hitSlop={6}
             onPress={onAddAll}
@@ -460,8 +481,9 @@ function RecipeBody({
                   key={rowId}
                   half={layout.ingredientColumns === 2}
                   id={rowId}
-                  ingredient={ing}
-                  factor={factor}
+                  name={ing.item}
+                  quantity={scaledIngredientQuantity(ing, factor)}
+                  notes={ing.notes}
                   checked={!!checkedIds[rowId]}
                   onToggle={onToggleIngredient}
                 />
@@ -645,63 +667,10 @@ function RecipeBody({
       {stats}
       {completionPanel}
       {ingredients}
-      <View
-        style={layout.compactHeader ? styles.readableColumn : null}
-        onLayout={(e) => onMethodLayout?.(Math.round(e.nativeEvent.layout.y))}
-      >
+      <View style={layout.compactHeader ? styles.readableColumn : null}>
         {method}
       </View>
     </View>
-  );
-}
-
-function IngredientRow({
-  id,
-  ingredient,
-  factor,
-  checked,
-  onToggle,
-  half = false,
-}: {
-  id: string;
-  ingredient: Ingredient;
-  factor: number;
-  checked: boolean;
-  onToggle: (id: string) => void;
-  half?: boolean;
-}) {
-  const quantity = scaledIngredientQuantity(ingredient, factor);
-  return (
-    <Pressable
-      onPress={() => onToggle(id)}
-      style={({ pressed }) => [
-        styles.ingredientRow,
-        half ? styles.ingredientRowHalf : null,
-        pressed ? { opacity: 0.78 } : null,
-      ]}
-    >
-      <SquareCheckbox checked={checked} size={22} />
-      <View style={styles.ingredientName}>
-        <BodyText
-          size={16}
-          weight="semi"
-          color={checked ? palette.textSecondary : palette.ink}
-          style={checked ? { textDecorationLine: 'line-through' } : undefined}
-        >
-          {ingredient.item}
-        </BodyText>
-        {ingredient.notes?.trim() ? (
-          <BodyText size={13} color={palette.textSecondary}>
-            {ingredient.notes}
-          </BodyText>
-        ) : null}
-      </View>
-      {quantity ? (
-        <Mono size={12} color={palette.textSecondary} style={styles.ingredientQty}>
-          {quantity}
-        </Mono>
-      ) : null}
-    </Pressable>
   );
 }
 
@@ -844,18 +813,21 @@ function HeroPill({
   );
 }
 
+type CookDockMode = 'cook' | 'start';
+
 function CookDock({
   bottomInset,
   mode,
+  label,
   onPress,
   centered = false,
 }: {
   bottomInset: number;
-  mode: 'cook' | 'jump';
+  mode: CookDockMode;
+  label: string;
   onPress: () => void;
   centered?: boolean;
 }) {
-  const label = mode === 'jump' ? 'Jump to Step 1' : 'Cook tonight';
   return (
     <View
       style={[
@@ -873,7 +845,7 @@ function CookDock({
           onPress={onPress}
           leadingIcon={mode === 'cook' ? <IconCookingSteam /> : undefined}
           trailingIcon={
-            mode === 'jump' ? <ArrowDown size={14} color={palette.surface} strokeWidth={2.2} /> : undefined
+            mode === 'start' ? <ArrowRight size={15} color={palette.surface} strokeWidth={2.4} /> : undefined
           }
           style={styles.cookCta}
         />
@@ -892,7 +864,7 @@ function GlassCookButton({
   label,
   onPress,
 }: {
-  mode: 'cook' | 'jump';
+  mode: CookDockMode;
   label: string;
   onPress: () => void;
 }) {
@@ -900,7 +872,7 @@ function GlassCookButton({
     <View style={styles.cookCtaGlassWrap}>
       <GlassView
         glassEffectStyle="regular"
-        tintColor={mode === 'jump' ? 'rgba(42, 58, 38, 0.85)' : 'rgba(195, 106, 72, 0.85)'}
+        tintColor={mode === 'start' ? 'rgba(42, 58, 38, 0.85)' : 'rgba(195, 106, 72, 0.85)'}
         isInteractive
         style={StyleSheet.absoluteFill}
       />
@@ -926,18 +898,14 @@ function GlassCookButton({
         >
           {label}
         </BodyText>
-        {mode === 'jump' ? (
+        {mode === 'start' ? (
           <View style={styles.slot}>
-            <ArrowDown size={14} color={palette.surface} strokeWidth={2.2} />
+            <ArrowRight size={15} color={palette.surface} strokeWidth={2.4} />
           </View>
         ) : null}
       </Pressable>
     </View>
   );
-}
-
-function rowKeyFor(group: IngredientGroup, ing: Ingredient, gIdx: number, iIdx: number): string {
-  return `${group.role}-${gIdx}-${iIdx}-${ing.item}`;
 }
 
 const EMPTY_CHECKED: Record<string, boolean> = {};
@@ -967,9 +935,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-  },
-  ingredientRowHalf: {
-    width: '48%',
   },
   readableColumn: {
     width: '100%',
@@ -1027,6 +992,8 @@ const styles = StyleSheet.create({
     right: 0,
     top: spacing.sm,
     bottom: 0,
+    flexDirection: 'row',
+    gap: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1038,6 +1005,20 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 999,
     backgroundColor: palette.well,
+  },
+  // Open-landscape spread: the one-tap way into Cooking Mode, beside the badge.
+  startPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: palette.primary,
+  },
+  startPillPressed: {
+    transform: [{ scale: 0.97 }],
+    backgroundColor: palette.primaryMuted,
   },
   tonightBadgeDot: {
     width: 6,
@@ -1098,28 +1079,11 @@ const styles = StyleSheet.create({
   sectionAction: {
     fontStyle: 'italic',
   },
-  ingredientRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: palette.ingredientRowBorder,
+  ingredientsHeaderRow: {
+    alignItems: 'flex-end',
   },
-  ingredientName: {
-    flex: 1,
-    letterSpacing: -0.15,
-    lineHeight: 20,
-  },
-  // Cap long descriptive quantities ("2, sliced into 1-inch strips") at half
-  // the row and wrap them right-aligned — otherwise they crush the name
-  // column into breaking mid-word.
-  ingredientQty: {
-    letterSpacing: 1.2,
-    flexShrink: 1,
-    maxWidth: '50%',
-    textAlign: 'right',
+  ingredientsHeading: {
+    gap: 2,
   },
   servesRow: {
     flexDirection: 'row',
