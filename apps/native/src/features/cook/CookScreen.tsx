@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useRouter } from 'expo-router';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import {
@@ -103,6 +104,18 @@ export function CookScreen({ recipeId }: { recipeId: string }) {
 
   const [finished, setFinished] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Keep the screen awake while actively cooking; let iOS sleep normally once
+  // "Dinner's served" appears or Cooking Mode closes.
+  const keepAwakeActive = !finished && step != null;
+  useEffect(() => {
+    if (!keepAwakeActive) return;
+    const tag = 'qook-cooking-mode';
+    void activateKeepAwakeAsync(tag).catch(() => {});
+    return () => {
+      void deactivateKeepAwake(tag).catch(() => {});
+    };
+  }, [keepAwakeActive]);
 
   // Tick persisted running timers immediately on mount/reopen and every 250 ms
   // while active so closing Cooking Mode never drops a running or paused timer.
@@ -518,11 +531,11 @@ function StepView({
                 <BodyText
                   size={14}
                   weight="semi"
-                  color={checked ? palette.textSecondary : palette.ink}
+                  color={checked ? palette.primary : palette.ink}
                   style={[styles.chipText, checked ? styles.struck : null]}
                 >
                   {ing.scaledQuantity ? (
-                    <BodyText size={14} weight="medium" color={palette.textSecondary}>
+                    <BodyText size={14} weight="medium" color={checked ? palette.primary : palette.textSecondary}>
                       {ing.scaledQuantity}{' '}
                     </BodyText>
                   ) : null}
