@@ -81,38 +81,47 @@ describe('tonightLayout', () => {
     expect(tonightLayout(iphone16Pro).heroUnderline).toBe(167);
   });
 
-  test('Duo closed / Split View: no bleed toward the rail, 136 plate', () => {
+  test('Duo closed / Split View: no bleed toward the rail, 136 plate, full-width hook', () => {
     for (const m of [duoClosed, duoSplitLeft]) {
       const t = tonightLayout(m);
       expect(t.heroBleed).toBe(0);
       expect(t.heroPlate).toBe(136);
+      expect(t.fullWidthHook).toBe(true);
       expect(t.heroUnderline <= m.innerWidth - 136).toBe(true);
     }
     expect(tonightLayout(duoClosed).heroUnderline).toBe(190);
   });
 
-  test('Duo open portrait: 208 plate, 2-up swaps, 3-up upcoming', () => {
+  test('Duo open portrait: no edge bleed, 184 plate, 2-up swaps, 3-up upcoming', () => {
     const t = tonightLayout(duoOpenPortrait);
-    expect(t.heroPlate).toBe(208);
+    expect(t.heroBleed).toBe(0);
+    expect(t.heroPlate).toBe(184);
+    expect(t.fullWidthHook).toBe(false);
     expect(t.morePicksColumns).toBe(2);
     expect(t.upcomingColumns).toBe(3);
     expect(t.split).toBe(false);
   });
 
-  test('Duo open landscape: two panes, horizontal upcoming in the ~348 pt right pane', () => {
-    const t = tonightLayout(duoOpenLandscape);
+  test('Duo open landscape: two panes when secondary content exists, centered prose when solo', () => {
+    const t = tonightLayout(duoOpenLandscape, { hasSecondary: true });
     expect(t.split).toBe(true);
     expect(t.heroColumnWidth).toBe(431.5);
     expect(t.sideColumnWidth).toBe(347.5);
     expect(t.heroBleed).toBe(0);
     expect(t.upcomingColumns).toBe(0);
     expect(t.morePicksColumns).toBe(1);
+
+    const solo = tonightLayout(duoOpenLandscape, { hasSecondary: false });
+    expect(solo.split).toBe(false);
+    expect(solo.heroColumnWidth).toBe(620);
+    expect(solo.heroBleed).toBe(0);
   });
 
-  test('phone landscape stays single-column compact', () => {
+  test('phone and Duo closed landscape stay compact with 144 plate and compact spacing', () => {
     const t = tonightLayout(phoneLandscape);
     expect(t.split).toBe(false);
-    expect(t.heroPlate).toBe(190);
+    expect(t.heroPlate).toBe(144);
+    expect(t.compactSpacing).toBe(true);
   });
 
   test('stale zero width never yields negative sizes', () => {
@@ -138,9 +147,11 @@ describe('weekLayout', () => {
     expect(weekLayout(duoClosed).scrollWholeScreen).toBe(false);
   });
 
-  test('only open landscape splits', () => {
+  test('only open landscape splits; open portrait uses compact row padding', () => {
     expect(weekLayout(duoOpenLandscape).split).toBe(true);
+    expect(weekLayout(duoOpenLandscape).compactRowPadding).toBe(false);
     expect(weekLayout(duoOpenPortrait).split).toBe(false);
+    expect(weekLayout(duoOpenPortrait).compactRowPadding).toBe(true);
   });
 });
 
@@ -304,8 +315,11 @@ describe('recipeDetailLayout', () => {
     expect(r.rightPage).toBe(306);
     expect(r.leftPage + r.spineGap / 2).toBe(652 / 2);
     expect(r.leftPage + r.spineGap + r.rightPage).toBe(652);
-    // Pages too narrow for the plate-beside-title header keep the hero.
+    // Pages too narrow for the plate-beside-title header keep a compact 104 pt hero
+    // so ingredients appear above the fold beside The Moves.
     expect(r.compactHeader).toBe(false);
+    expect(r.heroHeight).toBe(104);
+    expect(r.compactSectionGap).toBe(true);
     expect(r.ingredientColumns).toBe(1);
     // Narrow pages step the dish title down so it doesn't stack 4-deep
     // beside the protein chip; the full-window spread keeps 34.

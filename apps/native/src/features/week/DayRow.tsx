@@ -25,6 +25,7 @@ export function DayRow({
   onOpenRecipe,
   onOpenDay,
   stacked = false,
+  compact = false,
 }: {
   date: ISODate;
   onOpenRecipe: (recipeId: string) => void;
@@ -35,6 +36,8 @@ export function DayRow({
    * of the ~52 pt left between label, art, swap and chevron.
    */
   stacked?: boolean;
+  /** Tighter vertical padding (12 pt vs 18 pt) for Duo open portrait. */
+  compact?: boolean;
 }) {
   const { tap, select } = useHaptics();
   const setEnergy = useWeekPlan((state) => state.setEnergy);
@@ -119,7 +122,7 @@ export function DayRow({
           size={14}
           weight="semi"
           color={palette.ink}
-          numberOfLines={today || stacked ? 2 : 1}
+          numberOfLines={2}
         >
           {pick.title}
         </BodyText>
@@ -152,6 +155,7 @@ export function DayRow({
         delayLongPress={400}
         style={[
           styles.row,
+          compact && !stacked ? styles.rowCompact : null,
           stacked ? styles.rowStacked : null,
           today ? styles.todayRow : null,
         ]}
@@ -183,7 +187,11 @@ export function DayRow({
 
   return (
     <Pressable
-      style={[styles.row, today && styles.todayEmptyRow]}
+      style={[
+        styles.row,
+        compact ? styles.rowCompact : null,
+        today && styles.todayEmptyRow,
+      ]}
       onPress={() => {
         if (activeTier && onOpenDay) onOpenDay(date, activeTier);
       }}
@@ -238,6 +246,9 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(42, 58, 38, 0.08)',
+  },
+  rowCompact: {
+    paddingVertical: 12,
   },
   rowStacked: {
     flexDirection: 'column',

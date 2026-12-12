@@ -12,24 +12,48 @@ export interface TonightLayout {
   /** Width of the secondary column (right pane when split, else the hero column). */
   sideColumnWidth: number;
   heroPlate: number;
-  /** The hero plate may bleed into the right gutter (never toward a rail or the fold). */
+  /** The hero plate may bleed into the right gutter (never toward a rail, fold, or open portrait edge). */
   heroBleed: number;
   heroUnderline: number;
   brandUnderline: number;
+  /** True when the title column beside the plate is too narrow (<200 pt) for the italic hook. */
+  fullWidthHook: boolean;
+  /** True on very-short wide surfaces (Duo closed landscape) to keep Cook above the fold. */
+  compactSpacing: boolean;
   morePicksColumns: 1 | 2;
   /** 0 = horizontal scroller; 3 = equal-width row. */
   upcomingColumns: 0 | 3;
 }
 
-export function tonightLayout(m: LayoutMetrics): TonightLayout {
-  const split = m.formFactor === 'expandedLandscape' && m.paneWidths != null;
-  const heroColumnWidth = split ? m.paneWidths!.left : m.innerWidth;
-  const sideColumnWidth = split ? m.paneWidths!.right : m.innerWidth;
-  const heroBleed = m.hasVerticalRail || split ? 0 : 20;
+export function tonightLayout(
+  m: LayoutMetrics,
+  opts?: { hasSecondary?: boolean },
+): TonightLayout {
+  const split =
+    m.formFactor === 'expandedLandscape' &&
+    m.paneWidths != null &&
+    (opts?.hasSecondary ?? true);
+  const heroColumnWidth = split
+    ? m.paneWidths!.left
+    : m.formFactor === 'expandedLandscape'
+      ? cappedWidth(m.innerWidth, 'prose')
+      : m.innerWidth;
+  const sideColumnWidth = split ? m.paneWidths!.right : heroColumnWidth;
+  const heroBleed =
+    m.hasVerticalRail || split || m.formFactor !== 'compact' ? 0 : 20;
+  const isShortLandscape = m.isVeryShort && m.safeWidth > m.safeHeight;
   // Without the bleed a narrow column (Duo closed 334, Split View 337) would
   // squeeze the display title, so the plate steps down instead.
   const heroPlate =
-    m.formFactor !== 'compact' ? 208 : m.isNarrowColumn && heroBleed === 0 ? 136 : 190;
+    m.formFactor === 'expandedLandscape'
+      ? 208
+      : m.formFactor === 'expandedPortrait'
+        ? 184
+        : isShortLandscape
+          ? 144
+          : m.isNarrowColumn && heroBleed === 0
+            ? 136
+            : 190;
   const titleColumn = Math.max(0, heroColumnWidth + heroBleed - heroPlate - 8);
   return {
     split,
@@ -39,6 +63,8 @@ export function tonightLayout(m: LayoutMetrics): TonightLayout {
     heroBleed,
     heroUnderline: Math.round(Math.min(200, titleColumn)),
     brandUnderline: Math.round(Math.min(180, heroColumnWidth * 0.5)),
+    fullWidthHook: titleColumn > 0 && titleColumn < 200,
+    compactSpacing: isShortLandscape,
     morePicksColumns: m.formFactor === 'expandedPortrait' ? 2 : 1,
     upcomingColumns:
       m.formFactor === 'expandedPortrait' && sideColumnWidth >= UPCOMING_GRID_MIN_WIDTH ? 3 : 0,
@@ -52,6 +78,8 @@ export interface WeekLayout {
   scrollWholeScreen: boolean;
   /** Stack populated day rows so dish titles get the full row. */
   stackedRows: boolean;
+  /** Tighter vertical row padding on expanded portrait so all remaining days stay clear. */
+  compactRowPadding: boolean;
 }
 
 export function weekLayout(m: LayoutMetrics): WeekLayout {
@@ -59,6 +87,7 @@ export function weekLayout(m: LayoutMetrics): WeekLayout {
     split: m.formFactor === 'expandedLandscape' && m.paneWidths != null,
     scrollWholeScreen: m.isVeryShort,
     stackedRows: m.isNarrowColumn,
+    compactRowPadding: m.formFactor === 'expandedPortrait',
   };
 }
 
@@ -88,6 +117,8 @@ export interface RecipeDetailLayout {
   /** Dish title size; steps down on narrow spread pages (~652 pt sheet). */
   titleSize: number;
   titleUnderline: number;
+  /** Tighter vertical spacing on narrow spread pages so ingredients show on entry. */
+  compactSectionGap: boolean;
 }
 
 /** Spread pages narrower than this get the smaller dish title. */
@@ -107,10 +138,11 @@ export function recipeDetailLayout(m: LayoutMetrics, isProposal: boolean): Recip
     rightPage: split ? panes.right + m.gutter : 0,
     spineGap: split ? panes.gap : 0,
     compactHeader: m.formFactor !== 'compact',
-    heroHeight: m.isVeryShort ? 170 : m.isShort ? 220 : 340,
+    heroHeight: narrowSpread ? 104 : m.isVeryShort ? 170 : m.isShort ? 220 : 340,
     ingredientColumns: m.formFactor === 'expandedPortrait' && !isProposal ? 2 : 1,
     titleSize: narrowSpread ? 28 : 34,
     titleUnderline: narrowSpread ? 160 : 200,
+    compactSectionGap: narrowSpread,
   };
 }
 

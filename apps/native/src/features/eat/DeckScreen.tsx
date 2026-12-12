@@ -389,7 +389,14 @@ export function DeckScreen() {
         },
       }}
     >
-      <View style={styles.masthead}>
+      <View
+        style={[
+          styles.masthead,
+          cardLayout.maxWidth != null
+            ? { maxWidth: cardLayout.maxWidth, width: '100%', alignSelf: 'center' }
+            : null,
+        ]}
+      >
         <Mono size={10} bold color={palette.accentDeep}>
           {handKicker}
         </Mono>
@@ -710,7 +717,10 @@ export function DeckCard({
             <IconPill
               onPress={toggleFlip}
               accessibilityLabel={flipped ? 'Show the recipe card' : 'Show ingredients and plan'}
-              style={styles.infoPill}
+              style={[
+                styles.infoPill,
+                horizontal && !flipped ? styles.infoPillLeft : styles.infoPillRight,
+              ]}
             >
               <Info size={16} color={palette.ink} strokeWidth={2.2} />
             </IconPill>
@@ -948,8 +958,13 @@ const styles = StyleSheet.create({
   infoPill: {
     position: 'absolute',
     top: spacing.sm,
-    right: spacing.sm,
     zIndex: 5,
+  },
+  infoPillRight: {
+    right: spacing.sm,
+  },
+  infoPillLeft: {
+    left: spacing.sm,
   },
   statRow: {
     flexDirection: 'row',

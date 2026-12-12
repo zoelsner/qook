@@ -188,6 +188,10 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
     router.dismissTo('/(tabs)/shop');
   };
 
+  const detailLayout = recipe
+    ? recipeDetailLayout(metrics, recipe.contentStatus === 'proposal')
+    : null;
+
   return (
     <SafeAreaView
       edges={['top', 'left', 'right']}
@@ -272,7 +276,7 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
                 toggleChecked(effectiveRecipeId, id);
               }}
               onAddAll={onAddAllToList}
-              layout={recipeDetailLayout(metrics, recipe.contentStatus === 'proposal')}
+              layout={detailLayout!}
             />
           )}
         </ScrollView>
@@ -280,7 +284,7 @@ export function RecipeDetailModal({ recipeId }: RecipeDetailModalProps) {
 
         {recipe && recipe.contentStatus !== 'proposal' ? (
           <CookDock
-            centered={metrics.formFactor !== 'compact'}
+            centered={metrics.formFactor !== 'compact' || Boolean(detailLayout?.split)}
             bottomInset={insets.bottom}
             isTodaysPick={isTodaysPick}
             onCook={onCookTonight}
@@ -373,7 +377,7 @@ function RecipeBody({
 
   const stats = (
     <>
-      <View style={styles.statsSection}>
+      <View style={[styles.statsSection, layout.compactSectionGap ? styles.compactGap : null]}>
         <MenuRow label="Estimated time" value={`${recipe.timeMinutes} min`} />
         <ServesStepperRow servings={servings} onChange={onServingsChange} />
         <MenuRow label="Ingredients" value={String(ingredientCount)} />
@@ -389,7 +393,7 @@ function RecipeBody({
   const ingredients = (
     <>
       {recipe.contentStatus !== 'proposal' ? (
-      <View style={styles.section}>
+      <View style={[styles.section, layout.compactSectionGap ? styles.compactGap : null]}>
         <View style={styles.sectionHeaderRow}>
           <Mono size={10} bold color={palette.accentDeep}>
             ingredients
@@ -990,6 +994,9 @@ const styles = StyleSheet.create({
   section: {
     marginTop: spacing.lg,
     paddingHorizontal: 24,
+  },
+  compactGap: {
+    marginTop: spacing.sm + 4,
   },
   sectionHeaderRow: {
     flexDirection: 'row',

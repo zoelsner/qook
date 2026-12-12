@@ -34,6 +34,10 @@ export function WeekScreen() {
   const benchNotice = useGenerationSession((state) => state.benchNotice);
   const setBenchNotice = useGenerationSession((state) => state.setBenchNotice);
   const [sheet, setSheet] = useState<{ date: ISODate; tier: EnergyTier } | null>(null);
+  const [listHeight, setListHeight] = useState(0);
+  const [listContentHeight, setListContentHeight] = useState(0);
+  const listOverflows =
+    !layout.scrollWholeScreen && listHeight > 0 && listContentHeight > listHeight + 4;
 
   useEffect(() => {
     if (!benchNotice) return;
@@ -149,17 +153,36 @@ export function WeekScreen() {
       onOpenRecipe={onOpenRecipe}
       onOpenDay={onOpenDay}
       stacked={layout.stackedRows}
+      compact={layout.compactRowPadding}
     />
   ));
+
+  const listContentStyle = [
+    styles.cardContent,
+    layout.split ? styles.cardContentSplit : null,
+  ];
 
   // Bounded list that scrolls inside the screen. On a very short surface
   // (phone landscape, rotated closed Duo) a bounded list would collapse to
   // nothing, so the whole screen scrolls and the rows render inline.
   const dayList = layout.scrollWholeScreen ? (
-    <View style={styles.cardContent}>{restRows}</View>
+    <View style={listContentStyle}>{restRows}</View>
   ) : (
-    <View style={styles.card}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.cardContent}>
+    <View
+      style={styles.card}
+      onLayout={(e) => {
+        const h = Math.round(e.nativeEvent.layout.height);
+        setListHeight((prev) => (prev === h ? prev : h));
+      }}
+    >
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={listContentStyle}
+        onContentSizeChange={(_, h) => {
+          const rounded = Math.round(h);
+          setListContentHeight((prev) => (prev === rounded ? prev : rounded));
+        }}
+      >
         {restRows}
       </ScrollView>
     </View>
@@ -174,10 +197,14 @@ export function WeekScreen() {
           <Mono size={10} bold color={palette.primary}>
             {tagged.length} {tagged.length === 1 ? 'NIGHT' : 'NIGHTS'} SET
           </Mono>
-          <View style={styles.kickerDot} />
-          <Mono size={10} color={palette.textSecondary}>
-            scroll for more
-          </Mono>
+          {listOverflows ? (
+            <>
+              <View style={styles.kickerDot} />
+              <Mono size={10} color={palette.textSecondary}>
+                scroll for more
+              </Mono>
+            </>
+          ) : null}
         </View>
         <Pressable hitSlop={6} onPress={onClearFuture}>
           <BodyText size={12} weight="medium" color={palette.accentDeep}>
@@ -207,7 +234,7 @@ export function WeekScreen() {
         size={11}
         weight="medium"
         color={palette.textTertiary}
-        style={{ textAlign: 'center' }}
+        style={styles.footerHelper}
       >
         Swipe a hand of ideas, place your keeps
       </BodyText>
@@ -318,6 +345,13 @@ const styles = StyleSheet.create({
   cardContent: {
     paddingHorizontal: 18,
     paddingVertical: 4,
+  },
+  cardContentSplit: {
+    paddingHorizontal: 4,
+  },
+  footerHelper: {
+    textAlign: 'center',
+    paddingBottom: 12,
   },
   spread: {
     flex: 1,
