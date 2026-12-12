@@ -19,7 +19,7 @@ export const MODELS = {
   textPolish: () =>
     Deno.env.get("OR_POLISH_MODEL") ?? "anthropic/claude-sonnet-5",
   image: () =>
-    Deno.env.get("OR_IMAGE_MODEL") ?? "google/gemini-3.1-flash-image",
+    Deno.env.get("OR_IMAGE_MODEL") ?? "google/gemini-nano-banana-3",
 } as const;
 
 export type ChatMsg = {

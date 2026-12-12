@@ -1,13 +1,12 @@
 import { requireUser, serviceClient } from "../_shared/supabase.ts";
 import { buildImagePrompt } from "../_shared/prompts/image.ts";
 import { DishContractSchema, validateDishContract } from "../_shared/dish-contract.ts";
-import { CANON_IMAGE_DATA_URL } from "../_shared/assets/canon-b64.ts";
 import { MODELS, OR_ENDPOINT, orHeaders } from "../_shared/openrouter.ts";
 import { ERRORS, errorResponse } from "../_shared/errors.ts";
 import { claimImageAttempt, type ImageClaim } from "./attempt.ts";
 
 // Fallback cost estimate when OpenRouter omits usage.cost in its response.
-const IMAGE_PRICE_USD = 0.034;
+const IMAGE_PRICE_USD = 0.038;
 // Cap completion tokens (reasoning + image tokens) so OpenRouter never reserves
 // a model's full output window per concurrent call (prevents 402
 // in_flight_budget_exhausted under parallel prefetch on Nano Banana 3).
@@ -169,10 +168,7 @@ Deno.serve(async (req) => {
         messages: [
           {
             role: "user",
-            content: [
-              { type: "image_url", image_url: { url: CANON_IMAGE_DATA_URL } },
-              { type: "text", text: prompt },
-            ],
+            content: prompt,
           },
         ],
       }),

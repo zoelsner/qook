@@ -14,7 +14,7 @@ import { useHaptics } from '../../hooks/useHaptics';
 import { useLayoutMetrics } from '../../hooks/useLayoutMetrics';
 import { weekLayout } from '../../design/screenLayouts';
 import { useGenerationSession } from '../../stores/generationSession';
-import { taggedFutureOrTodayDays, useWeekPlan } from '../../stores/weekPlan';
+import { activePickFor, taggedFutureOrTodayDays, useWeekPlan } from '../../stores/weekPlan';
 import type { ResetNight } from '../eat/weekReset';
 import { DaySheet } from './DaySheet';
 import { DayRow } from './DayRow';
@@ -44,6 +44,12 @@ export function WeekScreen() {
   const today = useToday();
   const days = upcomingDays(7, today);
   const tagged = taggedFutureOrTodayDays(plan, today);
+  const plannedCount = days.filter((d) => activePickFor(plan[d]) != null).length;
+  const openCount = days.length - plannedCount;
+  const weekSummary =
+    plannedCount > 0
+      ? `${plannedCount} ${plannedCount === 1 ? 'dinner' : 'dinners'} planned · ${openCount} ${openCount === 1 ? 'night' : 'nights'} open`
+      : "Tap a time on the nights you'll cook.";
 
   const first = formatDayShort(days[0]);
   const last = formatDayShort(days[days.length - 1]);
@@ -103,7 +109,7 @@ export function WeekScreen() {
 
       <View style={{ height: spacing.md }} />
       <BodyText size={15} color={palette.textSecondary} weight="medium">
-        Tap a time on the nights you&apos;ll cook. Scroll for the rest.
+        {weekSummary}
       </BodyText>
 
       {benchNotice ? (

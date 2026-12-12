@@ -78,7 +78,7 @@ export function buildImagePrompt(
   const fromSections = stepInstructions(recipe.workflowSections);
   const steps = fromSections.length ? fromSections : strings(recipe.proposalSteps, 10);
   return [
-    `Hand-painted watercolour-and-ink illustration for an editorial cookbook: ${recipe.title}.`,
+    `Hand-painted editorial gouache illustration (modern Phaidon / Bon Appétit cookbook art): ${recipe.title}.`,
     ...(plating ? [`The finished dish, as plated: ${plating}`] : []),
     ...(components.length
       ? [
@@ -98,13 +98,10 @@ export function buildImagePrompt(
       : []),
     `The saved component identities, forms and colors above are authoritative. The style directions below describe how to paint them; never use the palette to recolor an ingredient or substitute a component.`,
     `Ignore any plate, bowl, surface, background or camera angle implied above — the rules below override it.`,
-    `COMPOSITION: straight overhead, 90 degrees. One generous serving in a single shallow cream stoneware bowl. The bowl is huge: it fills about 85% of the square and its rim is cut off by at least one edge of the frame. Food mounds high and spills toward the rim.`,
+    `COMPOSITION: straight overhead, 90 degrees. One generous serving in an appropriate handmade matte stoneware vessel for the dish (a shallow stoneware bowl for bowls, noodles or curries; an oblong speckled ceramic plate for tacos, flatbreads or skewers; a rustic skillet for shakshuka or baked skillet dishes). The vessel fills about 80% of the square with clean breathing room around the rim.`,
     `ARRANGEMENT: loose and hand-piled — never a grid, never evenly spaced, never symmetrical, never a repeating pattern. Pieces overlap, clump and lean at different angles; a few sit proud of the pile; garnish lands scattered and off-centre; sauce pools unevenly and runs into the low spots.`,
-    `COLOUR: deep, saturated, jewel-toned watercolor accents and high contrast, with natural food colors. The saved component description determines each ingredient's color. Black rice stays black, tomato-stained grains stay red, and naturally white grains stay warm white. Sauces retain their actual color, including white yogurt; show gloss only where the food is glossy. Browned crusts can have rich amber highlights and deep shadows. Avoid a uniformly dusty or washed-out rendering; retain every specified natural ingredient color, including beige legumes, grey fish skin and olive-green olives.`,
-    `LINE: fine dark ink outline around every element, layered translucent washes inside, wet-on-wet bleed at the edges, crisp drawn texture on each ingredient (individual rice grains, broccoli florets stippled, meat fibres drawn).`,
-    `GROUND: bare cream watercolour paper with visible tooth. Two or three loose sage-green and rust-orange watercolour washes bleed in from the corners behind the bowl, plus a scatter of ink splatter dots. ABSOLUTELY NO table, no wooden surface, no planks, no wood grain, no cloth, no linen, no board, no placemat, no cutlery, no props, no raw ingredients outside the bowl, no printed border, no white matte frame.`,
-    `No text, no signature, no watermark, no people, no hands.`,
-    `Square 1:1, full bleed: the paper and its washes run right to all four edges.`,
-    `Match the artist's hand of the reference image — its palette, ink line, wash technique and paper — but do not copy its subject, its dish or its layout.`,
+    `STYLE & COLOUR: tactile matte opaque gouache brushstrokes with subtle dry-brush cotton-paper texture and crisp, selective dark sepia ink accents — rich, appetizing, sun-warmed natural food colors. The saved component description determines each ingredient's color. Black rice stays black, tomato-stained grains stay red, and naturally white grains stay warm white. Sauces retain their actual color, including white yogurt; show gloss only where the food is glossy. Browned crusts can have rich amber highlights and deep shadows. Avoid a uniformly dusty or washed-out rendering; retain every specified natural ingredient color, including beige legumes, grey fish skin and olive-green olives. Feels fresh, graphic and handcrafted — never shiny 3D or generic AI illustration.`,
+    `GROUND: clean, flat, bare warm cream matte cotton paper (#FBF7EE) with ONLY a soft, translucent warm cast shadow hugging the underside of the vessel. ABSOLUTELY NO corner color washes, no green or orange corner blobs, no ink splatters, no table, no wooden surface, no planks, no wood grain, no cloth, no linen, no board, no placemat, no cutlery, no props, no raw ingredients outside the vessel, no printed border, no white matte frame.`,
+    `No text, no signature, no watermark, no people, no hands. Square 1:1, full bleed cream paper to all four edges.`,
   ].join(" ");
 }
