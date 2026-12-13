@@ -31,12 +31,13 @@ import {
 } from '../../stores/weekPlan';
 import { useGenerationSession } from '../../stores/generationSession';
 import { usePrefs } from '../../stores/prefs';
-import {
-  upcomingDays,
-  formatDayShort,
-  type ISODate,
-} from '../week/weekDates';
+import { formatDayShort, type ISODate } from '../week/weekDates';
 import type { SeedMealKey } from '../../lib/assets';
+import {
+  populatedUpcomingDays,
+  upcomingPresentation,
+  type UpcomingPlannedDay,
+} from './upcomingPlanned';
 
 export function TonightScreen() {
   const router = useRouter();
@@ -51,21 +52,14 @@ export function TonightScreen() {
   const metrics = useLayoutMetrics();
   const todayPlan = plan[today];
   const todayPick = activePickFor(todayPlan);
-  // Wide open-landscape spreads show the full upcoming week in a vertical list;
-  // compact and portrait layouts keep a tight 3-day preview strip.
-  const upcoming = upcomingDays(
-    metrics.formFactor === 'expandedLandscape' ? 7 : 4,
-    today,
-  ).slice(1);
+  const upcoming = populatedUpcomingDays(plan, today);
   const recent = recentSelectedDays(plan, today, 5);
   const pickIndex = todayPlan?.pickIndex ?? 0;
   const recipes = todayPlan?.recipes ?? [];
   const morePicks = recipes
     .map((r, i) => ({ recipe: r, idx: i }))
     .filter(({ idx }) => idx !== pickIndex);
-  const anyUpcoming = upcoming.some(
-    (d) => plan[d]?.energy || (plan[d]?.recipes?.length ?? 0) > 0,
-  );
+  const anyUpcoming = upcoming.length > 0;
   const hasSecondary = morePicks.length > 0 || anyUpcoming || recent.length > 0;
   const layout = tonightLayout(metrics, { hasSecondary });
 
@@ -119,6 +113,7 @@ export function TonightScreen() {
       {todayPick ? (
         <HeroPopulated
           pick={todayPick}
+          cookedToday={Boolean(todayPlan?.cookedAt)}
           onOpen={() => onOpenRecipe(todayPick.id)}
           layout={layout}
         />
@@ -147,7 +142,6 @@ export function TonightScreen() {
 
       <UpcomingStrip
         days={upcoming}
-        plan={plan}
         onOpenRecipe={onOpenRecipe}
         onOpenWeek={onOpenWeek}
         columns={layout.upcomingColumns}
@@ -304,10 +298,12 @@ function HeroEmpty({ onFind }: { onFind: () => void }) {
 
 function HeroPopulated({
   pick,
+  cookedToday,
   onOpen,
   layout,
 }: {
   pick: Recipe;
+  cookedToday: boolean;
   onOpen: () => void;
   layout: TonightLayout;
 }) {
@@ -331,7 +327,9 @@ function HeroPopulated({
           ? 'RECIPE UNFINISHED'
           : readiness === 'finishing'
             ? 'FINISHING RECIPE'
-            : "TONIGHT\u2019S TABLE";
+            : cookedToday
+              ? 'COOKED TONIGHT'
+              : "TONIGHT\u2019S TABLE";
   const ctaLabel =
     readiness === 'fresh-idea'
       ? 'Open to replace'
@@ -341,7 +339,9 @@ function HeroPopulated({
           ? 'Finish recipe'
           : readiness === 'finishing'
             ? 'Open recipe'
-            : 'Cook tonight';
+            : cookedToday
+              ? 'Cook again'
+              : 'Cook tonight';
   const asideCopy =
     readiness === 'fresh-idea'
       ? 'This idea couldn\u2019t be finished \u2014 open it to pick a fresh dinner.'
@@ -351,7 +351,9 @@ function HeroPopulated({
           ? 'Open this dish to finish writing its ingredients and steps.'
           : readiness === 'finishing'
             ? 'Writing your full ingredients and steps now \u2014 tap to check in.'
-            : null;
+            : cookedToday
+              ? 'Dinner\u2019s served \u2014 tap to open anytime.'
+              : null;
   const isErrorState = readiness === 'retry' || readiness === 'fresh-idea';
   const ctaTone = isErrorState ? 'rust' : 'forest';
   const ctaIconColor = palette.surface;
@@ -573,57 +575,54 @@ function MorePickRow({
 
 function UpcomingStrip({
   days,
-  plan,
   onOpenRecipe,
   onOpenWeek,
   columns,
   flush,
 }: {
-  days: ISODate[];
-  plan: Record<ISODate, DayPlan>;
+  days: UpcomingPlannedDay[];
   onOpenRecipe: (id: string) => void;
   onOpenWeek: () => void;
   columns: 0 | 1 | 3;
   flush: boolean;
 }) {
-  const anyPlanned = days.some(
-    (d) => plan[d]?.energy || (plan[d]?.recipes?.length ?? 0) > 0,
-  );
-  if (!anyPlanned) return null;
+  const presentation = upcomingPresentation(columns, days.length);
+  if (presentation === 'none') return null;
 
-  if (columns === 1) {
-    // Duo open-landscape right page: vertical editorial list matching the rest
-    // of the spread — no clipped horizontal cards or giant empty boxes.
+  const header = (
+    <View style={styles.upcomingHeader}>
+      <Mono size={10} bold color={palette.accentDeep}>
+        UPCOMING
+      </Mono>
+      <Pressable
+        onPress={onOpenWeek}
+        hitSlop={10}
+        style={styles.upcomingWeekLink}
+        accessibilityRole="button"
+        accessibilityLabel="Open full week"
+      >
+        <Mono size={10} color={palette.textSecondary}>
+          OPEN WEEK
+        </Mono>
+        <ChevronRight size={12} color={palette.textSecondary} strokeWidth={2} />
+      </Pressable>
+    </View>
+  );
+
+  if (presentation === 'list') {
     return (
       <View>
         {flush ? null : <View style={{ height: spacing.xl }} />}
-        <View style={styles.upcomingHeader}>
-          <Mono size={10} bold color={palette.accentDeep}>
-            UPCOMING
-          </Mono>
-          <Pressable
-            onPress={onOpenWeek}
-            hitSlop={8}
-            style={styles.upcomingWeekLink}
-            accessibilityRole="button"
-            accessibilityLabel="Open full week"
-          >
-            <Mono size={10} color={palette.textSecondary}>
-              OPEN WEEK
-            </Mono>
-            <ChevronRight size={12} color={palette.textSecondary} strokeWidth={2} />
-          </Pressable>
-        </View>
+        {header}
         <View style={{ height: spacing.sm }} />
         <View style={styles.upcomingList}>
-          {days.map((date, idx) => (
+          {days.map(({ date, pick }, idx) => (
             <UpcomingListRow
               key={date}
               date={date}
-              day={plan[date]}
+              pick={pick}
               isLast={idx === days.length - 1}
               onOpenRecipe={onOpenRecipe}
-              onOpenWeek={onOpenWeek}
             />
           ))}
         </View>
@@ -631,26 +630,24 @@ function UpcomingStrip({
     );
   }
 
-  const cards = days.map((date) => (
+  const fill = presentation === 'grid';
+  const cards = days.map(({ date, pick }) => (
     <UpcomingCard
       key={date}
       date={date}
-      day={plan[date]}
+      pick={pick}
       onOpenRecipe={onOpenRecipe}
-      onOpenWeek={onOpenWeek}
-      fill={columns === 3}
+      fill={fill}
     />
   ));
 
   return (
     <View>
       {flush ? null : <View style={{ height: spacing.xl }} />}
-      <Mono size={10} bold color={palette.accentDeep}>
-        UPCOMING
-      </Mono>
+      {header}
       <View style={{ height: spacing.sm }} />
-      {columns === 3 ? (
-        // Wide single column (Duo open portrait): three equal cards, no scroller.
+      {fill ? (
+        // Wide single column (Duo open portrait): 2–3 equal cards, no scroller.
         <View style={styles.upcomingGrid}>{cards}</View>
       ) : (
         <ScrollView
@@ -667,62 +664,24 @@ function UpcomingStrip({
 
 function UpcomingListRow({
   date,
-  day,
+  pick,
   isLast,
   onOpenRecipe,
-  onOpenWeek,
 }: {
   date: ISODate;
-  day: DayPlan | undefined;
+  pick: Recipe;
   isLast: boolean;
   onOpenRecipe: (id: string) => void;
-  onOpenWeek: () => void;
 }) {
-  const pick = activePickFor(day);
-  const art = useRecipeArt(pick ?? undefined);
+  const art = useRecipeArt(pick);
 
   useEffect(() => {
-    if (pick?.id && isRecipeArtMissing(art) && !hasRequestedRecipeArt(pick.id)) {
+    if (pick.id && isRecipeArtMissing(art) && !hasRequestedRecipeArt(pick.id)) {
       void api.requestRecipeImage(pick.id);
     }
-  }, [pick?.id, art]);
+  }, [pick.id, art]);
 
   const { weekday, month, day: d } = formatDayShort(date);
-  const accessibilityLabel = pick
-    ? `${weekday}: ${pick.title}`
-    : day?.energy
-      ? `${weekday}: tagged, not drafted yet`
-      : `${weekday}: no plans`;
-
-  if (!pick) {
-    return (
-      <Pressable
-        onPress={onOpenWeek}
-        style={({ pressed }) => [
-          styles.upcomingRowOpen,
-          isLast ? styles.recentRowLast : null,
-          pressed ? { opacity: 0.72 } : null,
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-      >
-        <Mono size={9} bold color={day?.energy ? palette.accentDeep : palette.textSecondary}>
-          {weekday} · {month} {d}
-        </Mono>
-        <View style={styles.upcomingOpenRight}>
-          <BodyText
-            size={13}
-            weight="medium"
-            color={day?.energy ? palette.textSecondary : palette.textTertiary}
-            numberOfLines={1}
-          >
-            {day?.energy ? 'Tagged · draft in Week' : 'Open'}
-          </BodyText>
-          <ChevronRight size={14} color={palette.textTertiary} strokeWidth={2} />
-        </View>
-      </Pressable>
-    );
-  }
 
   return (
     <Pressable
@@ -733,7 +692,7 @@ function UpcomingListRow({
         pressed ? { opacity: 0.8 } : null,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={`${weekday}: ${pick.title}`}
     >
       <Vignette
         size={56}
@@ -767,87 +726,57 @@ function UpcomingListRow({
 
 function UpcomingCard({
   date,
-  day,
+  pick,
   onOpenRecipe,
-  onOpenWeek,
   fill,
 }: {
   date: ISODate;
-  day: DayPlan | undefined;
+  pick: Recipe;
   onOpenRecipe: (id: string) => void;
-  onOpenWeek: () => void;
   fill: boolean;
 }) {
-  const pick = activePickFor(day);
-  const art = useRecipeArt(pick ?? undefined);
+  const art = useRecipeArt(pick);
 
   // Same warm-on-visibility as MorePickRow (§5) — guarded so re-renders
   // don't spam; server holds an atomic pending|failed→generating lock.
   useEffect(() => {
-    if (pick?.id && isRecipeArtMissing(art) && !hasRequestedRecipeArt(pick.id)) {
+    if (pick.id && isRecipeArtMissing(art) && !hasRequestedRecipeArt(pick.id)) {
       void api.requestRecipeImage(pick.id);
     }
-  }, [pick?.id, art]);
+  }, [pick.id, art]);
 
   const { weekday, month, day: d } = formatDayShort(date);
-  const accessibilityLabel = pick
-    ? `${weekday}: ${pick.title}`
-    : day?.energy
-      ? `${weekday}: tagged, not drafted yet`
-      : `${weekday}: no plans`;
   return (
     <Pressable
-      onPress={() => (pick ? onOpenRecipe(pick.id) : onOpenWeek())}
+      onPress={() => onOpenRecipe(pick.id)}
       style={[styles.upcomingCard, fill ? styles.upcomingCardFill : null]}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={`${weekday}: ${pick.title}`}
     >
       <Mono size={9} bold color={palette.accentDeep}>
         {weekday} · {month} {d}
       </Mono>
       <View style={{ height: spacing.xs }} />
-      {pick ? (
-        <>
-          <Vignette
-            // Duo open portrait: a smaller plate lifts all three titles
-            // clear of the resting tab capsule.
-            size={fill ? 50 : 64}
-            localKey={art?.localImageKey as SeedMealKey | undefined}
-            remoteUrl={art?.heroImageUrl}
-            blurhash={art?.blurhash}
-            imageStatus={art?.imageStatus}
-            title={pick.title}
-            style={styles.upcomingVignette}
-          />
-          <View style={{ height: spacing.xs }} />
-          <BodyText
-            size={12}
-            weight="semi"
-            color={palette.ink}
-            numberOfLines={2}
-          >
-            {pick.title}
-          </BodyText>
-        </>
-      ) : day?.energy ? (
-        <BodyText
-          size={12}
-          weight="medium"
-          color={palette.textSecondary}
-          numberOfLines={2}
-        >
-          tagged · not drafted yet
-        </BodyText>
-      ) : (
-        <BodyText
-          size={12}
-          weight="medium"
-          color={palette.textTertiary}
-          numberOfLines={2}
-        >
-          no plans
-        </BodyText>
-      )}
+      <Vignette
+        // Duo open portrait: a smaller plate lifts all titles
+        // clear of the resting tab capsule.
+        size={fill ? 50 : 64}
+        localKey={art?.localImageKey as SeedMealKey | undefined}
+        remoteUrl={art?.heroImageUrl}
+        blurhash={art?.blurhash}
+        imageStatus={art?.imageStatus}
+        title={pick.title}
+        style={styles.upcomingVignette}
+      />
+      <View style={{ height: spacing.xs }} />
+      <BodyText
+        size={12}
+        weight="semi"
+        color={palette.ink}
+        numberOfLines={2}
+      >
+        {pick.title}
+      </BodyText>
     </Pressable>
   );
 }
@@ -1098,6 +1027,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
+    minHeight: 36,
+    paddingVertical: 8,
+    paddingLeft: 12,
+    marginVertical: -8,
   },
   upcomingList: {
     borderRadius: 18,
@@ -1114,23 +1047,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(42, 58, 38, 0.08)',
   },
-  upcomingRowOpen: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(42, 58, 38, 0.08)',
-  },
   upcomingRowCopy: {
     flex: 1,
     gap: 2,
-  },
-  upcomingOpenRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
   },
   recentList: {
     borderRadius: 18,

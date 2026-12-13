@@ -43,3 +43,19 @@ export function addMinute(t: CookTimer, now: number): CookTimer {
 export function resetTimer(t: CookTimer): CookTimer {
   return { status: 'idle', durationMs: t.durationMs, remainingMs: t.durationMs };
 }
+
+/**
+ * 1-based step number for "Resume cooking · Step N", or null when no cook is
+ * under way. A running, paused, or finished timer on Step 1 counts as active
+ * progress even though `savedStep` is still 0.
+ */
+export function resumeStepNumber(
+  savedStep: number,
+  timers?: Record<number, CookTimer>,
+): number | null {
+  if (savedStep > 0) return savedStep + 1;
+  if (timers && Object.values(timers).some((t) => t.status !== 'idle')) {
+    return 1;
+  }
+  return null;
+}

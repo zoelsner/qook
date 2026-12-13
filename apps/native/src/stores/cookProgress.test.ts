@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from 'bun:test';
 
 import { todayISO } from '../features/week/weekDates';
+import { idleTimer, resumeStepNumber } from '../features/cook/cookTimer';
 import { mockRecipes } from '../services/fixtures/recipes';
 
 const globalWithDisk = globalThis as typeof globalThis & { __qookTestDisk?: Map<string, string> };
@@ -81,5 +82,26 @@ describe('cookSession step index', () => {
     expect(s().byRecipe.new?.checked).toEqual({});
     expect(s().byRecipe.new?.servings).toBe(4);
     s().resetRecipe('new');
+  });
+
+  test('resumeStepNumber surfaces step 1 when a first-step timer is running, paused, or done', () => {
+    expect(resumeStepNumber(0, undefined)).toBe(null);
+    expect(resumeStepNumber(0, { 0: idleTimer(2) })).toBe(null);
+    expect(
+      resumeStepNumber(0, {
+        0: { status: 'running', durationMs: 120_000, remainingMs: 90_000, endTimeMs: 500_000 },
+      }),
+    ).toBe(1);
+    expect(
+      resumeStepNumber(0, {
+        0: { status: 'paused', durationMs: 120_000, remainingMs: 90_000 },
+      }),
+    ).toBe(1);
+    expect(
+      resumeStepNumber(0, {
+        0: { status: 'done', durationMs: 120_000, remainingMs: 0 },
+      }),
+    ).toBe(1);
+    expect(resumeStepNumber(2, undefined)).toBe(3);
   });
 });
