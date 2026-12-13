@@ -1,4 +1,4 @@
-// Static require() map for the 24 Seedream v2 meal images.
+// Static require() map for the 24 Nano Banana 3 editorial gouache meal images.
 // require() must take literal strings — no dynamic concatenation.
 
 export const seedMeals = {
